@@ -155,7 +155,8 @@ export function registerFiles(app) {
       }
     }
 
-    if (c.req.query('view') === 'page' && limit && typeof deps.meta.getDirectoryPage === 'function') {
+    const view = c.req.query('view');
+    if (view === 'page' && limit && typeof deps.meta.getDirectoryPage === 'function') {
       const page = await deps.meta.getDirectoryPage(folderId, { authed, limit, offset, sort });
       const [shares, pools] = await Promise.all([
         authed ? deps.meta.listFileSharesForPage(page.files.map(file => file.id)) : [],
@@ -167,11 +168,12 @@ export function registerFiles(app) {
       return c.json({ ...page, ok: true, files, folderId, limit, offset });
     }
 
+    const includeGlobalStats = view !== 'directory';
     let folders, visible, folderStats, fileCountByFolder, trashStats, poolUsageMap = null;
     const transferPromise = getTransferModeState(deps);
     if (typeof deps.meta.getDirListingBundle === 'function') {
       const [bundle, tr] = await Promise.all([
-        deps.meta.getDirListingBundle(folderId, { authed, limit, offset, sort }),
+        deps.meta.getDirListingBundle(folderId, { authed, limit, offset, sort, includeGlobalStats }),
         transferPromise,
       ]);
       ({ folders, files: visible, folderStats, fileCountByFolder, poolUsageMap, trashStats } = bundle);
@@ -183,7 +185,7 @@ export function registerFiles(app) {
         deps.meta.getFolderFileStats(folderId, { authed }),
         deps.meta.getFolderFileCounts({ authed }),
         transferPromise,
-        isAdmin ? deps.meta.getTrashStats() : Promise.resolve({ count: 0, totalBytes: 0 }),
+        isAdmin && includeGlobalStats ? deps.meta.getTrashStats() : Promise.resolve({ count: 0, totalBytes: 0 }),
       ]);
       folders = flds; visible = vis; folderStats = fStats; fileCountByFolder = fCounts; var transfer = tr; trashStats = tStats;
     }
@@ -191,7 +193,7 @@ export function registerFiles(app) {
       .filter((fd) => (fd.parentId || null) === folderId)
       .filter((fd) => authed || folderVisibleByCountMap(folders, fileCountByFolder, fd.id));
     const [poolSummary, shareMaps, userUsedBytes] = await Promise.all([
-      buildPoolSummaries(deps, poolUsageMap, { authed: isAdmin, includeAdminMeta: false, transfer }),
+      buildPoolSummaries(deps, includeGlobalStats ? poolUsageMap : [], { authed: isAdmin, includeAdminMeta: false, transfer }),
       buildShareMaps(deps, visible, visibleFolders, authed),
       (subUser && typeof deps.meta.getUserUsedBytes === 'function')
         ? deps.meta.getUserUsedBytes(subUser.id)
@@ -280,8 +282,7 @@ export function registerFiles(app) {
       chunkUploadThreshold: effectiveThreshold,
       chunkSize,
       ...(isAdmin ? {
-        trashCount: trashStats.count,
-        trashBytes: trashStats.totalBytes,
+        ...(includeGlobalStats ? { trashCount: trashStats.count, trashBytes: trashStats.totalBytes } : {}),
         allFolders: allFoldersList,
       } : (subUser ? {
         allFolders: allFoldersList,

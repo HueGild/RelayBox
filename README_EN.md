@@ -45,6 +45,12 @@ npx wrangler secret put UPLOAD_PASSWORD
 npm run deploy
 ```
 
+## Using RelayBox
+
+Pick or drop a file after signing in to start the upload. Files are private by default. Select **Share** on a completed upload to create a link and pickup code. Expand the share options to set an expiry, access code, or download limit.
+
+Open **管理 (Manage)** on desktop or mobile for storage pools, accounts, integrations, usage statistics, and WebDAV setup.
+
 ## Configuration
 
 | Variable / Secret | Type | Required | Default | Notes |

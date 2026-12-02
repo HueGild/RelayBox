@@ -146,10 +146,6 @@ export class D1MetaStore {
     return (results || []).map((r) => this._rowToFile(r));
   }
 
-  /**
-   * Single D1 db.batch() round-trip for GET /api/files (folders, page files,
-   * folder stats, folder counts, pool usage stats, and optional trash stats).
-   */
   async getDirectoryPage(folderId, { authed, limit, offset, sort }) {
     const [files, stats] = await Promise.all([
       this.listFiles(folderId, { authed, limit, offset, sort }),
@@ -170,23 +166,29 @@ export class D1MetaStore {
     return shares;
   }
 
-  async getDirListingBundle(folderId, { authed, limit = 0, offset = 0, sort = 'time-desc' } = {}) {
+  async getDirListingBundle(folderId, { authed, limit = 0, offset = 0, sort = 'time-desc', includeGlobalStats = true } = {}) {
     const now = Date.now();
     const orderBy = this._orderByForSort(sort);
     const authedFlag = authed ? 1 : 0;
     const fid = folderId || null;
 
-    if (typeof this.db.batch !== 'function') {
-      const [folders, files, folderStats, fileCountByFolder, poolUsageMap, trashStats] = await Promise.all([
-        this.listFolders(),
-        this.listFiles(fid, { authed, limit, offset, sort }),
-        this.getFolderFileStats(fid, { authed }),
-        this.getFolderFileCounts({ authed }),
-        this.getPoolUsageStats({ includeTrashed: true }),
-        authed ? this.getTrashStats() : Promise.resolve({ count: 0, totalBytes: 0 }),
-      ]);
-      return { folders, files, folderStats, fileCountByFolder, poolUsageMap, trashStats };
-    }
+    const folderCountsStmt = includeGlobalStats
+      ? this.db.prepare(
+        'SELECT folder_id, COUNT(*) AS cnt FROM files WHERE deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?) AND folder_id IS NOT NULL GROUP BY folder_id',
+      ).bind(now, authedFlag, 'public')
+      : authed
+        ? this.db.prepare(
+          'SELECT d.id AS folder_id, COUNT(f.id) AS cnt FROM folders AS d LEFT JOIN files AS f ON f.folder_id = d.id AND f.deleted_at IS NULL AND (f.expires_at IS NULL OR f.expires_at > ?) WHERE d.parent_id IS ? GROUP BY d.id',
+        ).bind(now, fid)
+        : this.db.prepare(
+          `WITH RECURSIVE subtree(id) AS (
+             SELECT id FROM folders WHERE parent_id IS ?
+             UNION SELECT d.id FROM folders d JOIN subtree s ON d.parent_id = s.id
+           )
+           SELECT f.folder_id, COUNT(*) AS cnt FROM subtree s JOIN files f ON f.folder_id = s.id
+           WHERE f.deleted_at IS NULL AND (f.expires_at IS NULL OR f.expires_at > ?) AND f.visibility = 'public'
+           GROUP BY f.folder_id`,
+        ).bind(fid, now);
 
     const baseFilesSql = `SELECT * FROM files WHERE folder_id IS ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?) ORDER BY ${orderBy}`;
     const filesStmt = (Number.isInteger(limit) && limit > 0)
@@ -199,18 +201,20 @@ export class D1MetaStore {
       this.db.prepare(
         "SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS total_bytes, COALESCE(SUM(CASE WHEN storage = 'r2' THEN size ELSE 0 END), 0) AS r2_bytes, COALESCE(SUM(CASE WHEN storage != 'r2' THEN size ELSE 0 END), 0) AS local_bytes FROM files WHERE folder_id IS ? AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?)",
       ).bind(fid, now, authedFlag, 'public'),
-      this.db.prepare(
-        'SELECT folder_id, COUNT(*) AS cnt FROM files WHERE deleted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?) AND folder_id IS NOT NULL GROUP BY folder_id',
-      ).bind(now, authedFlag, 'public'),
-      this.db.prepare(
-        "SELECT CASE WHEN pool_id IS NOT NULL AND pool_id != '' THEN pool_id WHEN storage = 'r2' THEN 'builtin-r2' ELSE 'builtin-local' END AS effective_pool_id, COUNT(*) AS file_count, COALESCE(SUM(size), 0) AS used_bytes, SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) AS active_count, SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS trash_count FROM files WHERE (deleted_at IS NOT NULL OR expires_at IS NULL OR expires_at > ?) GROUP BY effective_pool_id",
-      ).bind(now),
+      folderCountsStmt,
     ];
-    if (authed) {
+    if (includeGlobalStats) {
+      stmts.push(this.db.prepare(
+        "SELECT CASE WHEN pool_id IS NOT NULL AND pool_id != '' THEN pool_id WHEN storage = 'r2' THEN 'builtin-r2' ELSE 'builtin-local' END AS effective_pool_id, COUNT(*) AS file_count, COALESCE(SUM(size), 0) AS used_bytes, SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) AS active_count, SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS trash_count FROM files WHERE (deleted_at IS NOT NULL OR expires_at IS NULL OR expires_at > ?) GROUP BY effective_pool_id",
+      ).bind(now));
+    }
+    if (includeGlobalStats && authed) {
       stmts.push(this.db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS total_bytes FROM files WHERE deleted_at IS NOT NULL'));
     }
 
-    const res = await this.db.batch(stmts);
+    const res = typeof this.db.batch === 'function'
+      ? await this.db.batch(stmts)
+      : await Promise.all(stmts.map(stmt => stmt.all()));
     const folders = ((res[0] && res[0].results) || []).map((r) => this._rowToFolder(r));
     const files = ((res[1] && res[1].results) || []).map((r) => this._rowToFile(r));
     const fsRow = (res[2] && res[2].results && res[2].results[0]) || null;

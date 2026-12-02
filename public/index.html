@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- RelayBox v3.9.2 UI r37 (2026-11-28 · 修复网格卡片带备注裁切、站点头像可配置跳转链接与首页居中艺术字打字机动效) -->
+<!-- RelayBox v3.9.2 UI r38 (2026-12-03 · 简化上传、分享和管理入口) -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -90,8 +90,8 @@
  .seg-row { display: flex; gap: 8px; margin-top: 12px; }
  .seg-row .seg { flex: 1 1 0; min-width: 0; margin-top: 0; width: auto; }
  .up-row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
- .up-row #uploadBtn { flex: 1 1 auto; min-width: 0; height: 38px; border-radius: 10px; font-weight: 600; }
- .up-row #uploadBtn:disabled { opacity: .45; }
+ #uploadBtn { margin-top: 8px; min-height: 38px; font-weight: 600; }
+ #uploadBtn:disabled { opacity: .45; }
  .sticky-tools { position: sticky; top: calc(max(8px, env(safe-area-inset-top)) + 58px); z-index: 25; margin: 0 -8px 6px; padding: 10px 10px 8px; border-radius: 16px; background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: 0 0 0 1px var(--glass-stroke), var(--glass-shadow); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
  .toolbar-row { display: flex; gap: 8px; align-items: center; }
  .search-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
@@ -452,8 +452,6 @@
  .top-more-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border-radius: 9px; background: transparent; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
  .top-more-menu button:hover { background: var(--btn-bg); }
  .top-more-menu button svg { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
- .desk-only-btn { display: inline-flex; }
- .mob-only-wrap { display: none; }
 
  /* 自定义 Tooltip 气泡（桌面悬停 / 手机长按出文字） */
  .ui-tip { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; padding: 6px 11px; border-radius: 999px; background: rgba(15,23,42,.92); color: #F8FAFC; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transform: translate(-50%, 4px) scale(.94); transition: opacity .15s ease, transform .18s cubic-bezier(.22,1,.36,1); }
@@ -667,6 +665,13 @@
  body.has-wallpaper .img-comp-bar:not(.on), body.has-wallpaper .img-comp-panel { background: var(--glass-input-bg); }
 
  /* r13/r14: 上传区快捷功能行（文字快传 / 上传文件夹 / URL 远程拉取） */
+ .workflow-options { margin-top: 10px; }
+ .workflow-options summary { width: fit-content; color: var(--muted); cursor: pointer; font-size: 13px; margin-bottom: 8px; }
+ #topMoreBtn { width: auto; min-width: 52px; height: 32px; padding: 0 10px; font-size: 13px; }
+ #uploadBtn[hidden] { display: none; }
+ .uq-share { align-self: center; flex: 0 0 auto; padding: 4px 8px; font-size: 12px; }
+ .share-zip-quota { white-space: nowrap; }
+ .share-folder-actions { flex-wrap: wrap; }
  .upload-extra-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
  .upload-extra-row button { flex: 1 1 0; min-width: 112px; margin-top: 0 !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; padding: 8px 10px; white-space: nowrap; }
  .upload-extra-row button svg { width: 15px; height: 15px; flex-shrink: 0; }
@@ -785,8 +790,6 @@
  body.has-wallpaper .folder-grid .card.folder-card { background: var(--glass-bg); border-color: var(--glass-border); backdrop-filter: blur(var(--card-blur)) saturate(175%); -webkit-backdrop-filter: blur(var(--card-blur)) saturate(175%); }
 
  @media (max-width: 600px) {
-  .desk-only-btn { display: none !important; }
-  .mob-only-wrap { display: inline-flex; }
   .topbar { top: max(6px, env(safe-area-inset-top)); padding: 6px 10px; border-radius: 14px; margin-bottom: 10px; gap: 6px; }
   .topbar h1 { font-size: 16.5px; gap: 7px; }
   .topbar .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
@@ -914,15 +917,6 @@
  .modal .card > .close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; z-index: 6; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .15s, color .15s; }
  .modal .card > .close:hover { background: var(--btn-bg); color: var(--text); }
  .modal .pool-modal-card > div:first-of-type, .modal .appear-modal-card > div:first-of-type, .modal .trash-modal-card > div:first-of-type, .modal .token-card > div:first-of-type { padding-right: 38px !important; }
- @media (min-width: 769px) {
-  .topbar .top-more-wrap.mob-only-wrap { display: none !important; }
-  .topbar .desk-only-btn.tb-dragging { transform: scale(1.16); box-shadow: 0 0 0 2.5px var(--accent), 0 6px 16px rgba(37,99,235,.28); background: var(--btn-bg); color: var(--accent); cursor: grabbing !important; z-index: 4; }
-  .topbar .desk-only-btn.tb-drag-over { outline: 2px dashed var(--accent); outline-offset: 2px; }
- }
- @media (max-width: 768px) {
-  .topbar .desk-only-btn { display: none !important; }
-  .topbar .top-more-wrap.mob-only-wrap { display: inline-flex !important; position: static; }
- }
  .nav-drawer-mask { display: block; position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.44); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); opacity: 0; visibility: hidden; pointer-events: none; touch-action: none; overscroll-behavior: none; transition: opacity .24s ease, visibility .24s ease; }
  .nav-drawer-mask.open { opacity: 1; visibility: visible; pointer-events: auto; }
  .top-more-menu.nav-drawer { display: flex !important; flex-direction: column; position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: min(200px, 55vw) !important; min-width: 0 !important; max-height: none !important; margin: 0 !important; padding: calc(14px + env(safe-area-inset-top)) 10px calc(18px + env(safe-area-inset-bottom)) !important; border-radius: 18px 0 0 18px !important; z-index: 65 !important; background: var(--glass-bg-strong); backdrop-filter: blur(24px) saturate(185%); -webkit-backdrop-filter: blur(24px) saturate(185%); border-left: 1px solid var(--glass-border); box-shadow: -12px 0 36px rgba(0,0,0,.22); overflow-y: auto; overscroll-behavior: contain; gap: 2px; transform: translateX(104%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .26s cubic-bezier(.22,1,.36,1), opacity .22s ease, visibility .26s ease; }
@@ -1109,23 +1103,8 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
  <h1><span class="brand-mark" id="brandMark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span> <span id="brandTitleText">RelayBox</span></h1>
  <div class="top-actions">
  <button class="icon-btn" id="themeBtn" type="button" title="主题：跟随系统（点击切换）" aria-label="切换主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg></button>
- <button class="icon-btn desk-only-btn" id="copyFmtBtn" style="width:30px;height:30px;border-radius:999px" title="默认复制格式" aria-label="默认复制格式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
- <button class="icon-btn desk-only-btn" id="announceBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="设置公告" aria-label="设置公告"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></button>
- <button class="icon-btn desk-only-btn" id="cmdBtn" style="width:30px;height:30px;border-radius:999px" title="快捷命令面板 (Ctrl+K)" aria-label="快捷命令面板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
- <button class="icon-btn desk-only-btn" id="usersBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="子账号与测试号管理" aria-label="子账号与测试号管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
- <button class="icon-btn desk-only-btn" id="githubBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="GitHub 软件拉取与自动追更" aria-label="GitHub 软件拉取与自动追更"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></button>
- <button class="icon-btn desk-only-btn" id="auditBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="安全审计日志" aria-label="安全审计日志"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></button>
- <button class="icon-btn desk-only-btn" id="statsBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="存储与访问统计看板" aria-label="存储与访问统计看板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></button>
- <button class="icon-btn desk-only-btn" id="sharesMgrBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="分享管理中心" aria-label="分享管理中心"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
- <button class="icon-btn desk-only-btn" id="dropsBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="文件收集箱" aria-label="文件收集箱"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></button>
- <button class="icon-btn desk-only-btn" id="poolsBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="存储池管理" aria-label="存储池管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></button>
- <button class="icon-btn desk-only-btn" id="appearanceBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="外观与壁纸" aria-label="外观与壁纸"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
- <button class="icon-btn desk-only-btn" id="transferModeBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="R2 传输模式" aria-label="R2 传输模式"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></button>
- <button class="icon-btn desk-only-btn" id="notifyBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="Telegram 推送" aria-label="Telegram 推送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button>
- <button class="icon-btn desk-only-btn" id="tokensBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="API 密钥管理" aria-label="API 密钥管理"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></button>
- <button class="icon-btn desk-only-btn trash-btn-wrap" id="trashBtn" style="display:none;width:30px;height:30px;border-radius:999px" title="回收站（保留 7 天）" aria-label="回收站"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg><span class="trash-badge" id="trashBadge"></span></button>
- <span class="top-more-wrap mob-only-wrap">
-  <button class="icon-btn" id="topMoreBtn" type="button" style="width:30px;height:30px;border-radius:999px" title="控制台与设置" aria-label="控制台与设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
+ <span class="top-more-wrap">
+  <button class="icon-btn" id="topMoreBtn" type="button" aria-controls="topMoreMenu" aria-expanded="false">管理</button>
  </span>
  <div class="loginbar" id="loginbar"></div>
  </div>
@@ -1163,16 +1142,16 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
   <span>上传目标目录</span>
   <button type="button" class="upload-dest-btn" id="uploadDestBtn" title="点击切换上传目标目录"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span id="uploadDestLabel">当前目录</span><span class="dd-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
  </div>
- <div class="drop" id="drop">
+ <div class="drop" id="drop" role="button" tabindex="0" aria-label="选择文件">
  <div class="drop-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
- <div class="drop-main">点击选择、拖拽或 Ctrl+V 粘贴上传</div>
+ <div class="drop-main">拖入文件或点击选择</div>
  <div class="drop-sub">大文件自动分片断点续传</div>
  </div>
+ <details class="workflow-options" id="uploadOptions">
+ <summary>上传选项</summary>
  <div class="upload-extra-row" id="uploadExtraRow">
  <button class="ghost" id="pasteTextBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> 文字 / 代码快传</button>
  <button class="ghost" id="folderBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> 上传文件夹</button>
- <button class="ghost" id="githubPullBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg> GitHub 拉取</button>
- <button class="ghost" id="remoteFetchBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> URL 远程拉取</button>
  </div>
  <input type="file" id="fileInput" style="display:none" multiple>
  <input type="file" id="folderInput" style="display:none" webkitdirectory>
@@ -1227,11 +1206,12 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
  <button data-exp="168">7 天 <span class="tick"></span></button>
  </span>
  </span>
- <button id="uploadBtn" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> 开始上传</button>
  </div>
+ </details>
  <div class="row" id="passwordRow">
  <input type="password" id="password" placeholder="上传密码" autocomplete="off">
  </div>
+ <button id="uploadBtn" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> 开始上传</button>
  <div class="progress" id="progress"><div id="bar"></div></div>
  <div class="upload-queue" id="uploadQueueBox"></div>
  <div class="msg" id="msg"></div>
@@ -1318,7 +1298,7 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
 <div class="modal" id="moveModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="moveClose">×</span><div class="move-head"><div class="move-head-title" id="moveTitle">移动到…</div><button type="button" class="ghost move-new-toggle" id="moveNewFolderBtn" style="display:none">+ 新建文件夹</button></div><div class="move-new-box" id="moveNewFolderBox"><div class="form-field"><label>新文件夹名称 *</label><input type="text" id="moveNewFolderName" placeholder="输入文件夹名字" maxlength="80" autocomplete="off"></div><div class="form-field"><label>创建位置</label><select id="moveNewFolderParent"><option value="">根目录</option></select></div><div class="msg" id="moveNewFolderMsg" style="margin-top:0"></div><div class="move-new-acts"><button type="button" class="ghost" id="moveNewFolderCancel">取消</button><button type="button" class="ghost" id="moveNewFolderOnlyBtn">仅创建</button><button type="button" id="moveNewFolderGoBtn">创建并移入</button></div></div><div id="moveList"></div></div></div>
 <div class="modal" id="inputModal"><div class="card" style="max-width:360px;width:100%"><span class="close" id="inputClose">×</span><div style="font-size:15px;font-weight:600;margin-bottom:10px" id="inputTitle">输入</div><input type="text" id="inputField" style="width:100%"><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="inputCancel">取消</button><button id="inputOk">确定</button></div></div></div>
 <div class="modal" id="expireEditModal"><div class="card" style="max-width:360px;width:100%"><span class="close" id="expireEditClose">×</span><div style="font-size:15px;font-weight:600;margin-bottom:4px">修改有效期</div><div class="meta" id="expireEditName" style="margin-bottom:12px"></div><div id="expireEditOpts"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="expireEditCancel">取消</button></div></div></div>
-<div class="modal" id="shareSettingsModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="shareSettingsClose">×</span><div style="font-size:15px;font-weight:600;margin-bottom:4px">分享设置</div><div class="meta" id="shareSettingsName" style="margin-bottom:12px"></div><label style="display:block;font-size:13px;margin-bottom:4px">提取码（留空 = 不设提取码）</label><input type="text" id="shareCodeInput" placeholder="如 1234" maxlength="32" style="width:100%;margin-bottom:12px"><label style="display:block;font-size:13px;margin-bottom:4px">最大下载次数（0 = 不限，1 = 阅后即焚）</label><input type="text" inputmode="numeric" pattern="[0-9]*" id="shareMaxDlInput" value="0" placeholder="0 = 不限" maxlength="6" autocomplete="off" style="width:100%;padding:9px 12px;border:1px solid var(--input-border);border-radius:10px;font-size:14px;background:var(--input-bg);color:var(--text)"><div class="preset-row" id="shareMaxDlPresets"><button type="button" class="pill active" data-maxdl="0">不限</button><button type="button" class="pill" data-maxdl="1">1 次（阅后即焚）</button><button type="button" class="pill" data-maxdl="5">5 次</button><button type="button" class="pill" data-maxdl="10">10 次</button></div><label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;color:var(--muted)"><input type="checkbox" id="shareBurnCheck"> 阅后即焚（下载一次后链接作废）</label><label style="display:block;font-size:13px;margin-bottom:4px">分享链接有效期（独立于文件有效期）</label><div class="preset-row" id="shareExpPresets" style="margin-bottom:6px"><button type="button" class="pill active" data-exph="0">永久</button><button type="button" class="pill" data-exph="1">1 小时</button><button type="button" class="pill" data-exph="24">24 小时</button><button type="button" class="pill" data-exph="168">7 天</button><button type="button" class="pill" data-exph="720">30 天</button></div><div class="share-exp-row"><input type="number" id="shareExpCustom" min="0" max="8760" step="1" placeholder="自定义小时"><span class="meta" id="shareExpHint" style="margin:0">永久有效</span></div><div class="share-res" id="shareResultBox" style="display:none"><div class="share-res-code"><div><div class="meta" style="margin:0 0 4px">5 位短取件码</div><span class="pickup-badge" id="shareResPickup">-----</span></div><div class="meta" id="shareResQuota" style="text-align:right"></div></div><div class="share-res-url" id="shareResUrl"></div><div class="share-res-btns"><button type="button" class="ghost" id="shareCopyCodeBtn">复制取件码</button><button type="button" class="ghost" id="shareCopyUrlBtn">复制链接</button><button type="button" id="shareCopyPackBtn">复制分享文案</button></div></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="shareSettingsCancel">关闭</button><button id="shareSettingsOk">保存并复制链接</button></div></div></div>
+<div class="modal" id="shareSettingsModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="shareSettingsClose">×</span><div style="font-size:15px;font-weight:600;margin-bottom:4px">分享</div><div class="meta" id="shareSettingsName" style="margin-bottom:12px"></div><div id="shareSettingsStatus" class="msg" aria-live="polite"></div><p class="meta">通过分享访问不会改变文件的公开状态。</p><details class="workflow-options" id="shareOptions"><summary>有效期、提取码与下载次数</summary><label style="display:block;font-size:13px;margin-bottom:4px">提取码（留空 = 不设提取码）</label><input type="text" id="shareCodeInput" placeholder="如 1234" maxlength="32" style="width:100%;margin-bottom:12px"><label style="display:block;font-size:13px;margin-bottom:4px">最大下载次数（0 = 不限，1 = 阅后即焚）</label><input type="text" inputmode="numeric" pattern="[0-9]*" id="shareMaxDlInput" value="0" placeholder="0 = 不限" maxlength="6" autocomplete="off" style="width:100%;padding:9px 12px;border:1px solid var(--input-border);border-radius:10px;font-size:14px;background:var(--input-bg);color:var(--text)"><div class="preset-row" id="shareMaxDlPresets"><button type="button" class="pill active" data-maxdl="0">不限</button><button type="button" class="pill" data-maxdl="1">1 次（阅后即焚）</button><button type="button" class="pill" data-maxdl="5">5 次</button><button type="button" class="pill" data-maxdl="10">10 次</button></div><label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;color:var(--muted)"><input type="checkbox" id="shareBurnCheck"> 阅后即焚（下载一次后链接作废）</label><label style="display:block;font-size:13px;margin-bottom:4px">分享链接有效期（独立于文件有效期）</label><div class="preset-row" id="shareExpPresets" style="margin-bottom:6px"><button type="button" class="pill active" data-exph="0">永久</button><button type="button" class="pill" data-exph="1">1 小时</button><button type="button" class="pill" data-exph="24">24 小时</button><button type="button" class="pill" data-exph="168">7 天</button><button type="button" class="pill" data-exph="720">30 天</button></div><div class="share-exp-row"><input type="number" id="shareExpCustom" min="0" max="8760" step="1" placeholder="自定义小时"><span class="meta" id="shareExpHint" style="margin:0">永久有效</span></div></details><div class="share-res" id="shareResultBox" style="display:none"><div class="share-res-code"><div><div class="meta" style="margin:0 0 4px">5 位短取件码</div><span class="pickup-badge" id="shareResPickup">-----</span></div><div class="meta" id="shareResQuota" style="text-align:right"></div></div><div class="share-res-url" id="shareResUrl"></div><div class="share-res-btns"><button type="button" class="ghost" id="shareCopyCodeBtn">复制取件码</button><button type="button" class="ghost" id="shareCopyUrlBtn">复制链接</button><button type="button" id="shareCopyPackBtn">复制分享文案</button></div></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ghost" id="shareSettingsCancel">关闭</button><button id="shareSettingsOk">创建并复制链接</button></div></div></div>
 <div class="modal" id="downloadConfirmModal"><div class="card" style="max-width:360px;width:100%;text-align:center"><span class="close" id="downloadConfirmClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:10px">是否确认下载？</div><div id="downloadConfirmName" style="font-size:14px;word-break:break-all;margin-bottom:4px"></div><div class="meta" id="downloadConfirmSize" style="margin-bottom:16px"></div><button id="downloadConfirmOk" style="width:100%;padding:11px;font-size:15px">确定下载</button><button class="ghost" id="downloadConfirmCancel" style="width:100%;margin-top:8px">取消</button></div></div>
 <div class="modal" id="modal"><span class="close" id="modalClose">×</span><button class="pnav prev" id="modalPrev" aria-label="上一张">‹</button><button class="pnav next" id="modalNext" aria-label="下一张">›</button><div class="pcount" id="modalCount"></div><div id="modalBody"></div></div>
 <div class="sheet-overlay" id="sheetOverlay"><div class="sheet" id="sheet"><div class="sheet-handle"></div><div class="sheet-title" id="sheetTitle"></div><div class="sheet-items" id="sheetItems"></div></div></div>
@@ -1342,10 +1322,10 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
 <div class="modal" id="poolsModal"><div class="card pool-modal-card"><span class="close" id="poolsClose">×</span><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;padding-right:24px"><div style="font-size:16px;font-weight:600">存储池管理</div><button type="button" id="poolAddToggleBtn" style="padding:6px 12px;font-size:12px">+ 新增外部桶</button></div><div class="meta" style="margin-bottom:12px">支持内置 R2 与任意外部 Cloudflare R2 / S3 兼容桶（如亚太桶、B2、MinIO），新增即用无需重新部署。</div><div class="pool-list" id="poolListBox"><div class="empty" style="padding:18px 0">加载中…</div></div><div class="pool-form" id="poolFormBox"><div style="font-size:13.5px;font-weight:600" id="poolFormTitle">新增外部存储池</div><input type="hidden" id="pfId"><div class="form-grid2"><div class="form-field"><label>显示名称 *</label><input type="text" id="pfName" placeholder="如 亚太 R2 桶" maxlength="40"></div><div class="form-field"><label>存储桶名 (Bucket) *</label><input type="text" id="pfBucket" placeholder="如 relaybox-apac" maxlength="100"></div></div><div class="form-field"><label>S3 Endpoint *</label><input type="text" id="pfEndpoint" placeholder="https://&lt;AccountID&gt;.r2.cloudflarestorage.com"></div><div class="form-field"><label>公开访问域名（选填）</label><input type="text" id="pfPublicDomain" placeholder="https://cdn.example.com（留空走默认中转/预签名）"><div class="meta" style="margin-top:3px">配置后，公开图片/视频在线预览将优先 302 直出该域名（省 Worker 流量）；私密文件与强制下载仍走原鉴权链路。</div></div><div class="form-grid2"><div class="form-field"><label>Access Key ID *</label><input type="text" id="pfAk" placeholder="S3 Access Key ID" autocomplete="off"></div><div class="form-field"><label>Secret Access Key <span id="pfSkHint">*</span></label><input type="password" id="pfSk" placeholder="加密存库，绝不回传明文" autocomplete="new-password"></div></div><div class="form-grid2"><div class="form-field"><label>Region（R2 填 auto）</label><input type="text" id="pfRegion" value="auto" placeholder="auto"></div><div class="form-field"><label>显示配额（GB）</label><input type="text" inputmode="numeric" pattern="[0-9]*" id="pfQuotaGb" value="10" placeholder="如 10" maxlength="6" autocomplete="off"></div></div><div class="form-grid2"><div class="form-field"><label>传输模式</label><select id="pfMode"><option value="proxy">Worker 中转（校园网/图床推荐）</option><option value="presign">预签名直传（大文件模式）</option></select></div><div class="form-field" style="display:flex;align-items:flex-end;padding-bottom:6px"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--text)"><input type="checkbox" id="pfDefault" style="width:auto"> 设为默认上传池</label></div></div><div class="msg" id="pfMsg" style="margin-top:0"></div><div class="row" style="justify-content:flex-end;margin-top:4px"><button type="button" class="ghost" id="pfCancelBtn">取消</button><button type="button" class="ghost" id="pfTestBtn">测试连接</button><button type="button" id="pfSaveBtn">保存存储池</button></div></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="poolsDoneBtn">关闭</button></div></div></div>
 <div class="modal" id="appearanceModal"><div class="card appear-modal-card"><span class="close" id="appearanceClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">外观与壁纸设置</div><div class="meta" style="margin-bottom:8px">支持桌面端与手机端分开设置壁纸，自定义左上角站点头像、标题与网页图标，保存后全站生效。</div><div class="appear-tip-banner">提示：壁纸与头像/图标需使用<strong>公开图片直链</strong>（如 <code>/f/...</code> 或外部直链），请勿填写 <code>/s/...</code> 分享页链接（或直接点右侧「上传」自动生成公开直链）。</div><input type="file" id="appearUploadInput" accept="image/*" style="display:none"><div class="appear-field"><label>站点名称 <span>显示在左上角与浏览器标题</span></label><input type="text" id="apTitle" placeholder="RelayBox" maxlength="40" style="width:100%"></div><div class="appear-field"><label>桌面端背景图片 <span>横屏推荐 16:9</span></label><div class="appear-input-row"><input type="text" id="apBgDesktop" placeholder="贴入图片链接，或点击右侧上传"><button type="button" class="ghost appear-up-btn" data-ap-upload="apBgDesktop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnBgDesktop"></div><div class="appear-prev desk" id="prevBgDesktop"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apBgDesktop" title="清除">×</button></div></div><div class="appear-field"><label>手机端背景图片 <span>竖屏推荐 9:16，留空则沿用桌面壁纸</span></label><div class="appear-input-row"><input type="text" id="apBgMobile" placeholder="贴入图片链接，或点击右侧上传"><button type="button" class="ghost appear-up-btn" data-ap-upload="apBgMobile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnBgMobile"></div><div class="appear-prev mob" id="prevBgMobile"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apBgMobile" title="清除">×</button></div></div><div class="appear-field"><label>左上角站点头像 / Logo <span>留空使用默认蓝色图标</span></label><div class="appear-input-row"><input type="text" id="apLogo" placeholder="https://... 或上传图片"><button type="button" class="ghost appear-up-btn" data-ap-upload="apLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnLogo"></div><div class="appear-prev ico" id="prevLogo"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apLogo" title="清除">×</button></div></div><div class="appear-field"><label>站点头像点击跳转链接 <span>留空则不跳转，默认指向本项目仓库</span></label><input type="text" id="apLogoLink" placeholder="https://github.com/HueGild/relaybox" maxlength="500" style="width:100%" autocomplete="off" spellcheck="false"></div><div class="appear-field"><label>网站图标 (Favicon) <span>浏览器标签页小图标</span></label><div class="appear-input-row"><input type="text" id="apFavicon" placeholder="https://... 或上传图片"><button type="button" class="ghost appear-up-btn" data-ap-upload="apFavicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnFavicon"></div><div class="appear-prev ico" id="prevFavicon"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apFavicon" title="清除">×</button></div></div><div class="form-grid2"><div class="appear-field"><label>壁纸遮罩暗度 <span id="apOverlayVal">45%</span></label><input type="range" class="appear-range" id="apOverlay" min="0" max="85" value="45"></div><div class="appear-field"><label>卡片毛玻璃模糊 <span id="apBlurVal">14px</span></label><input type="range" class="appear-range" id="apBlur" min="0" max="24" value="14"></div></div><div class="appear-field" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text)"><input type="checkbox" id="apHeroArtEnabled" style="width:auto"> 开启首页顶部居中艺术字标题</label><div class="form-field" style="margin-top:6px"><label>艺术字文案（多句用 | 隔开可循环打字，如 RelayBox | Cloud File Hub）</label><input type="text" id="apHeroArtText" placeholder="RelayBox | Cloud File Hub" maxlength="120" style="width:100%"></div><div class="form-grid2" style="margin-top:6px"><div class="form-field"><label>字体风格</label><select id="apHeroArtStyle"><option value="script">手写花体（英文推荐）</option><option value="gradient">流光渐变艺术字</option><option value="serif">优雅衬线体</option></select></div><div class="form-field" style="display:flex;align-items:flex-end;padding-bottom:6px"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--text)"><input type="checkbox" id="apHeroArtTyping" checked style="width:auto"> 打字机循环动效</label></div></div></div><div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="ghost" id="apResetBtn">恢复默认</button><div style="display:flex;gap:8px"><button type="button" class="ghost" id="apCancelBtn">取消</button><button type="button" id="apSaveBtn">保存外观</button></div></div></div></div>
 <div class="modal" id="transferModeModal"><div class="card" style="max-width:440px;width:100%"><span class="close" id="transferModeClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">R2 传输模式</div><div class="meta" style="margin-bottom:8px">根据网络环境与文件大小随时切换，保存后全站即时生效（无需重新部署）。</div><div class="mode-opts" id="transferModeOpts"><button type="button" class="mode-opt" data-mode="proxy"><div class="mode-opt-head"><strong>Worker 绑定中转（图床模式）</strong><span class="mode-opt-tag">校园网推荐</span></div><p>上传下载全程走当前自定义域名，绕开 r2.cloudflarestorage.com 阻断，支持公开文件边缘缓存与视频进度条拖动；零 S3 密钥、零 CORS；超过 20MB 自动分片。</p></button><button type="button" class="mode-opt" data-mode="presign" id="modeOptPresign"><div class="mode-opt-head"><strong>R2 预签名直传（大文件模式）</strong><span class="mode-opt-tag" id="modePresignTag">GB 级大文件</span></div><p>≤100MB 直连 R2 上传，下载 302 走 R2 边缘直出，最省 Worker 额度且大文件下载最稳；需要配置 R2 S3 密钥与桶 CORS。</p></button></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="transferModeCancel">取消</button><button type="button" id="transferModeSave">保存并生效</button></div></div></div>
-<div class="modal" id="copyFmtModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="copyFmtClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">默认复制链接格式</div><div class="meta" style="margin-bottom:8px">点击文件上的“复制链接”图标时，自动按所选格式复制（仅保存在本机浏览器）。</div><div class="fmt-opts" id="copyFmtOpts"><button type="button" class="fmt-opt" data-fmt="raw"><strong>原始直链</strong><span>https://.../f/id</span></button><button type="button" class="fmt-opt" data-fmt="md"><strong>Markdown</strong><span>![name](url)</span></button><button type="button" class="fmt-opt" data-fmt="html"><strong>HTML</strong><span>&lt;img src="url"&gt;</span></button><button type="button" class="fmt-opt" data-fmt="bb"><strong>BBCode</strong><span>[img]url[/img]</span></button></div><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">自定义链接前缀（留空 = 使用当前站点域名）</label><input type="text" id="copyPrefixInput" placeholder="例如 https://relaybox.19660716.xyz" style="width:100%"><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="copyFmtCancel">取消</button><button type="button" class="ghost desk-only-btn" id="resetTopbarOrderBtn" style="margin-right:auto;font-size:12px;padding:7px 10px" title="恢复桌面端顶栏图标默认顺序">重置顶栏顺序</button><button type="button" id="copyFmtSave">保存设置</button></div></div></div>
+<div class="modal" id="copyFmtModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="copyFmtClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">默认复制链接格式</div><div class="meta" style="margin-bottom:8px">点击文件上的“复制链接”图标时，自动按所选格式复制（仅保存在本机浏览器）。</div><div class="fmt-opts" id="copyFmtOpts"><button type="button" class="fmt-opt" data-fmt="raw"><strong>原始直链</strong><span>https://.../f/id</span></button><button type="button" class="fmt-opt" data-fmt="md"><strong>Markdown</strong><span>![name](url)</span></button><button type="button" class="fmt-opt" data-fmt="html"><strong>HTML</strong><span>&lt;img src="url"&gt;</span></button><button type="button" class="fmt-opt" data-fmt="bb"><strong>BBCode</strong><span>[img]url[/img]</span></button></div><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">自定义链接前缀（留空 = 使用当前站点域名）</label><input type="text" id="copyPrefixInput" placeholder="例如 https://relaybox.19660716.xyz" style="width:100%"><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="copyFmtCancel">取消</button><button type="button" id="copyFmtSave">保存设置</button></div></div></div>
   <div class="nav-drawer-mask" id="navDrawerMask"></div>
-  <div class="top-more-menu nav-drawer" id="topMoreMenu" role="dialog" aria-label="控制台与设置">
-   <div class="drawer-head"><span class="drawer-title">控制台与设置</span><div class="drawer-head-acts"><button type="button" class="drawer-side-btn" id="drawerSideBtn" title="切换左侧/右侧滑出">靠右</button><button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="关闭">×</button></div></div>
+  <div class="top-more-menu nav-drawer" id="topMoreMenu" role="dialog" aria-label="管理">
+   <div class="drawer-head"><span class="drawer-title">管理</span><div class="drawer-head-acts"><button type="button" class="drawer-side-btn" id="drawerSideBtn" title="切换左侧/右侧滑出">靠右</button><button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="关闭">×</button></div></div>
    <div class="drawer-sec" id="drawerSecAdmin" style="display:none">常用管理</div>
    <button type="button" id="mobUsersBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> 子账号与测试号</button>
    <button type="button" id="mobGithubBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg> GitHub 软件拉取</button>
@@ -1355,14 +1335,16 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
    <button type="button" id="mobDropsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg> 文件收集箱</button>
    <button type="button" id="mobTrashBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> 回收站 <span class="mob-trash-badge" id="mobTrashBadge"></span></button>
    <div class="drawer-sec">外观与偏好</div>
+   <button type="button" id="mobCommandBtn">快捷命令（Ctrl+K）</button>
    <button type="button" id="mobCopyFmtBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> 默认复制格式</button>
    <button type="button" id="mobAppearanceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> 外观与壁纸</button>
    <button type="button" id="mobAnnounceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> 设置站点公告</button>
-   <div class="drawer-sec" id="drawerSecSystem" style="display:none">存储与系统</div>
+   <div class="drawer-sec" id="drawerSecSystem" style="display:none">存储与集成</div>
+   <button id="remoteFetchBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 从 URL 导入</button>
    <button type="button" id="mobPoolsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg> 存储池管理</button>
    <button type="button" id="mobTransferModeBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> R2 传输模式</button>
    <button type="button" id="mobNotifyBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Telegram 推送</button>
-   <button type="button" id="mobTokensBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> API 密钥管理</button>
+   <button type="button" id="mobTokensBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> API 密钥与 WebDAV</button>
   </div>
 <div class="theme-toast" id="themeToast" role="status" aria-live="polite"></div>
 <div class="ctx-menu" id="ctxMenu" role="menu"></div>
@@ -1527,7 +1509,7 @@ let maxUploadSize = 0;
 
 function getDropDefaultHtml() {
  const cap = maxUploadSize > 0 ? '单文件最大 ' + fmtSize(maxUploadSize) + ' · ' : '';
- return '<div class="drop-icon">' + ICONS.upload + '</div><div class="drop-main">点击选择、拖拽或 Ctrl+V 粘贴上传</div><div class="drop-sub">' + cap + '大文件自动分片断点续传</div>';
+ return '<div class="drop-icon">' + ICONS.upload + '</div><div class="drop-main">拖入文件或点击选择</div><div class="drop-sub">' + cap + '大文件自动分片断点续传</div>';
 }
 
 let storageChoice = 'r2';
@@ -2195,7 +2177,6 @@ async function editAnnouncement() {
  loadAnnouncement();
  setMsg(currentAnnouncement ? '公告已更新' : '公告已清除', 'ok');
 }
-$('announceBtn').onclick = editAnnouncement;
 
 async function createFolder() {
  const name = await askInput('新文件夹名字：');
@@ -2388,6 +2369,7 @@ function renderLoginbar() {
  $('logoutBtn').onclick = async () => {
  await fetch('/api/logout', { method: 'POST' });
  authed = false;
+ clearCompletedUploads();
  isAdmin = false;
  currentUser = null;
  currentFolderId = null;
@@ -2856,6 +2838,7 @@ function fetchDirData(folderId) {
  if (folderId) qs.set('folderId', folderId);
  qs.set('limit', String(DIR_PAGE_SIZE));
  qs.set('offset', '0');
+ qs.set('view', 'directory');
  if (typeof sortMode === 'string' && sortMode) qs.set('sort', sortMode);
  const req = fetch('/api/files?' + qs.toString())
   .then(r => r.json())
@@ -2929,9 +2912,12 @@ function prefetchFolder(folderId) {
 }
 function applyDirData(d) {
  const requestedFolderId = currentFolderId;
+ const wasAuthed = authed;
  if (d.authed !== undefined) authed = !!d.authed;
  if (d.isAdmin !== undefined) isAdmin = !!d.isAdmin;
  if (d.user !== undefined) currentUser = d.user || null;
+ if (wasAuthed && !authed) clearCompletedUploads();
+ $('passwordRow').style.display = authed ? 'none' : '';
  renderLoginbar();
  allFiles = d.files || [];
  dirTotalFiles = Number(d.totalFiles !== undefined ? d.totalFiles : allFiles.length);
@@ -2975,69 +2961,30 @@ function applyDirData(d) {
  if ($('uploadCard')) $('uploadCard').style.display = canUserUpload() ? '' : 'none';
  $('newFolderBtn').style.display = (authed && canUserUpload()) ? '' : 'none';
  $('folderBtn').style.display = (authed && canUserUpload()) ? '' : 'none';
- if ($('githubPullBtn')) $('githubPullBtn').style.display = isAdmin ? '' : 'none';
  if ($('remoteFetchBtn')) $('remoteFetchBtn').style.display = isAdmin ? '' : 'none';
  $('selectAllBtn').style.display = (authed && canUserWrite()) ? '' : 'none';
- $('announceBtn').style.display = isAdmin ? '' : 'none';
- if ($('usersBtn')) $('usersBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobUsersBtn')) $('mobUsersBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('tokensBtn')) $('tokensBtn').style.display = isAdmin ? '' : 'none';
- if ($('trashBtn')) $('trashBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobAnnounceBtn')) $('mobAnnounceBtn').style.display = isAdmin ? 'flex' : 'none';
  if ($('mobTokensBtn')) $('mobTokensBtn').style.display = isAdmin ? 'flex' : 'none';
  if ($('mobTrashBtn')) $('mobTrashBtn').style.display = isAdmin ? 'flex' : 'none';
- updateTrashBadge(isAdmin ? Number(d.trashCount || 0) : 0);
- if ($('notifyBtn')) $('notifyBtn').style.display = isAdmin ? '' : 'none';
+ if (!isAdmin) updateTrashBadge(0);
  if ($('mobNotifyBtn')) $('mobNotifyBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('githubBtn')) $('githubBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobGithubBtn')) $('mobGithubBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('auditBtn')) $('auditBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobAuditBtn')) $('mobAuditBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('statsBtn')) $('statsBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobStatsBtn')) $('mobStatsBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('sharesMgrBtn')) $('sharesMgrBtn').style.display = isAdmin ? '' : 'none';
  if ($('drawerSecAdmin')) $('drawerSecAdmin').style.display = isAdmin ? '' : 'none';
  if ($('drawerSecSystem')) $('drawerSecSystem').style.display = isAdmin ? '' : 'none';
  if ($('mobSharesMgrBtn')) $('mobSharesMgrBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('dropsBtn')) $('dropsBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobDropsBtn')) $('mobDropsBtn').style.display = isAdmin ? 'flex' : 'none';
  if (requestedFolderId && !currentFolderId) {
   syncFolderUrl(null, true);
  }
- if ($('poolsBtn')) $('poolsBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobPoolsBtn')) $('mobPoolsBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('appearanceBtn')) $('appearanceBtn').style.display = isAdmin ? '' : 'none';
  if ($('mobAppearanceBtn')) $('mobAppearanceBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('transferModeBtn')) $('transferModeBtn').style.display = (isAdmin && r2ProxyAvailable) ? '' : 'none';
  if ($('mobTransferModeBtn')) $('mobTransferModeBtn').style.display = (isAdmin && r2ProxyAvailable) ? 'flex' : 'none';
  updateUploadDestUI();
  let quotaHtml = `<div>${currentFolders.length ? `共 ${currentFolders.length} 个文件夹 · ` : '共 '}${dirTotalFiles || allFiles.length} 个文件</div>`;
- if (isAdmin) {
-  quotaHtml += `<div class="quota">`;
-  if (allPools.length) {
-   for (const p of allPools) {
-    if (p.enabled === false) continue;
-    const used = p.usedBytes || 0;
-    const cap = p.quotaBytes || 0;
-    const pct = cap > 0 ? Math.min(100, used / cap * 100) : 0;
-    const barCls = p.type === 'local' ? 'local' : (p.builtin ? 'r2' : 's3');
-    const modeBtn = p.type !== 'local'
-     ? (p.builtin && r2ProxyAvailable
-        ? `<button type="button" class="mode-badge" onclick="openTransferModeModal()" title="点击切换内置 R2 传输模式">${p.transferMode === 'proxy' ? '中转' : '直传'}</button>`
-        : (!p.builtin ? `<button type="button" class="mode-badge" onclick="openPoolsModal()" title="管理存储池">${p.transferMode === 'proxy' ? '中转' : '直传'}</button>` : ''))
-     : '';
-    quotaHtml += `<div class="quota-row"><span class="q-label" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span><div class="q-bar ${barCls}"><div style="width:${pct.toFixed(1)}%"></div></div><span class="q-text">${fmtSize(used)}${cap ? ' / ' + fmtSize(cap) : ''}</span>${modeBtn}</div>`;
-   }
-  } else {
-   const r2Pct = r2On && d.r2Total ? Math.min(100, (d.r2Used || 0) / d.r2Total * 100) : 0;
-   if (r2On) quotaHtml += `<div class="quota-row"><span class="q-label">R2</span><div class="q-bar r2"><div style="width:${r2Pct.toFixed(1)}%"></div></div><span class="q-text">${fmtSize(d.r2Used || 0)} / ${fmtSize(d.r2Total || 0)}</span>${r2ProxyAvailable ? `<button type="button" class="mode-badge" onclick="openTransferModeModal()" title="点击切换 R2 传输模式">${r2TransferMode === 'proxy' ? '中转' : '直传'}</button>` : ''}</div>`;
-   if (hasLocalStorage && d.diskTotal) {
-    const localPct = Math.min(100, (d.localUsed || 0) / d.diskTotal * 100);
-    quotaHtml += `<div class="quota-row"><span class="q-label">本地</span><div class="q-bar local"><div style="width:${localPct.toFixed(1)}%"></div></div><span class="q-text">${fmtSize(d.localUsed || 0)} / ${fmtSize(d.diskTotal || 0)}</span></div>`;
-   }
-  }
-  quotaHtml += `</div>`;
- } else if (currentUser) {
+ if (currentUser) {
   const uUsed = currentUser.usedBytes || 0;
   const uCap = currentUser.quotaBytes || 0;
   const uPct = uCap > 0 ? Math.min(100, uUsed / uCap * 100) : 0;
@@ -3108,6 +3055,13 @@ function expiryHtml(expiresAt) {
  return diff <= 86400 * 1000
  ? ' · <span class="expiring-soon">⏰ ' + txt + '</span>'
  : ' · ⏰ ' + txt;
+}
+function fileLinkAction(file) {
+ if (file.visibility === 'public') {
+  return `<button class="icon-btn" title="复制公开直链" aria-label="复制公开直链" onclick="copyLink('${file.id}', this)">${ICONS.link}</button>`;
+ }
+ if (!canUserShare()) return '';
+ return `<button class="icon-btn" title="分享" aria-label="分享" onclick="openShareSettings('${file.id}', 'file')">${ICONS.link}</button>`;
 }
 function renderList() {
  if (!authed) selected.clear();
@@ -3199,7 +3153,7 @@ function renderList() {
  <div class="cfoot">
  <div class="cmeta">${fmtSize(f.size)}${f.width && f.height ? ' · ' + f.width + '×' + f.height : ''}${f.downloads ? ' · ' + f.downloads + '次' : ''}${searching && f.folderPath ? ' · ' + escapeHtml(f.folderPath) : ''}</div>
  <div class="cactions">
- <button class="icon-btn" title="复制链接" aria-label="复制链接" onclick="copyLink('${f.id}', this)">${ICONS.link}</button>
+ ${fileLinkAction(f)}
  <button class="icon-btn" title="文件详情" aria-label="文件详情" onclick="openDetailModal('${f.id}')">${ICONS.info}</button>
  <button class="icon-btn" title="更多操作" aria-label="更多操作" onclick="openSheet('${f.id}', 'file')">${ICONS.more}</button>
  </div>
@@ -3232,7 +3186,7 @@ function renderList() {
  <div class="meta">${storageBadge(f)} ${visBadge(f)} · ${fmtSize(f.size)}${f.width && f.height ? ' · ' + f.width + '×' + f.height : ''} · ${fmtDate(f.uploadedAt)}${expiryHtml(f.expiresAt)}${f.shareToken ? ' · 已分享' : ''}${f.downloads ? ' · 下载 ' + f.downloads + ' 次' : ''}${searching && f.folderPath ? ' · 在 ' + escapeHtml(f.folderPath) : ''}</div>
  </div>
  <div class="actions">
- <button class="icon-btn" title="复制链接" aria-label="复制链接" onclick="copyLink('${f.id}', this)">${ICONS.link}</button>
+ ${fileLinkAction(f)}
  <button class="icon-btn" title="文件详情" aria-label="文件详情" onclick="openDetailModal('${f.id}')">${ICONS.info}</button>
  ${isPreviewable(f) ? `<button class="icon-btn" title="预览" aria-label="预览" onclick="preview('${f.id}')">${ICONS.eye}</button>` : ''}
  <button class="icon-btn" title="更多操作" aria-label="更多操作" onclick="openSheet('${f.id}', 'file')">${ICONS.more}</button>
@@ -3612,7 +3566,7 @@ function openSheet(id, kind) {
  if (authed && isTextFile(f)) items.push({ icon: ICONS.pencil, label: '在线编辑内容', fn: () => openTextEditModal(f.id) });
  if (authed && f.kind === 'video') items.push({ icon: ICONS.image, label: '重截视频缩略图', fn: () => recaptureVideoThumb(f.id) });
  items.push({ icon: ICONS.download, label: '下载', fn: () => { location.href = '/f/' + f.id + '?download=1'; } });
- items.push({ icon: ICONS.link, label: '复制链接', fn: () => copyLink(f.id) });
+ if (f.visibility === 'public') items.push({ icon: ICONS.link, label: '复制公开直链', fn: () => copyLink(f.id) });
  if (f.kind === 'image' && f.visibility === 'public') {
  items.push({ icon: ICONS.link, label: '复制 Markdown 链接', fn: () => copyFormattedLink(f.id, 'md') });
  items.push({ icon: ICONS.link, label: '复制 HTML 代码', fn: () => copyFormattedLink(f.id, 'html') });
@@ -3630,7 +3584,7 @@ function openSheet(id, kind) {
   items.push({ icon: f.visibility === 'private' ? ICONS.lock : ICONS.globe, label: f.visibility === 'private' ? '设为公开' : '设为私密', fn: () => setVisibility(f.id, f.visibility === 'private' ? 'public' : 'private') });
  }
  if (canUserShare()) {
-  items.push({ icon: ICONS.lock, label: '分享设置（提取码/阅后即焚）', fn: () => openShareSettings(f.id, 'file') });
+  items.push({ icon: ICONS.lock, label: '分享', fn: () => openShareSettings(f.id, 'file') });
   if (f.shareToken) items.push({ icon: ICONS.unlink, label: '取消分享', fn: () => revokeShare(f.id) });
  }
  if (canUserDelete()) items.push({ icon: ICONS.trash, label: '删除', danger: true, fn: () => removeFile(f.id, f.name) });
@@ -3646,7 +3600,7 @@ function openSheet(id, kind) {
   items.push({ icon: ICONS.move, label: '移动文件夹', fn: () => openMoveModal([fd.id], 'folder', fd.name) });
   items.push({ icon: ICONS.pencil, label: '重命名', fn: () => renameFolder(fd.id, fd.name) });
  }
- if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享设置（提取码/阅后即焚）', fn: () => openShareSettings(fd.id, 'folder') });
+ if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享', fn: () => openShareSettings(fd.id, 'folder') });
  if (isAdmin) items.push({ icon: ICONS.inbox, label: '创建文件收集箱', fn: () => openDropsModal(fd.id) });
  if (fd.shareToken) items.push({ icon: ICONS.unlink, label: '取消文件夹分享', fn: () => revokeFolderShare(fd.id) });
  items.push({ icon: ICONS.trash, label: '删除文件夹', danger: true, fn: () => deleteFolder(fd.id, fd.name) });
@@ -3691,7 +3645,7 @@ function openCtxMenu(e, id, kind) {
   if (authed && isTextFile(f)) items.push({ icon: ICONS.pencil, label: '在线编辑', fn: () => openTextEditModal(f.id) });
   if (authed && f.kind === 'video') items.push({ icon: ICONS.image, label: '重截缩略图', fn: () => recaptureVideoThumb(f.id) });
   items.push({ icon: ICONS.download, label: '下载', fn: () => { location.href = '/f/' + f.id + '?download=1'; } });
-  items.push({ icon: ICONS.link, label: '复制链接', fn: () => copyLink(f.id) });
+  if (f.visibility === 'public') items.push({ icon: ICONS.link, label: '复制公开直链', fn: () => copyLink(f.id) });
   items.push({ icon: ICONS.info, label: '文件详情', fn: () => openDetailModal(f.id) });
   if (authed) {
    if (canUserWrite()) {
@@ -3701,7 +3655,7 @@ function openCtxMenu(e, id, kind) {
     items.push({ icon: ICONS.pencil, label: '改名', fn: () => renameFile(f.id, f.name) });
     items.push({ icon: f.visibility === 'private' ? ICONS.globe : ICONS.lock, label: f.visibility === 'private' ? '设为公开' : '设为私密', fn: () => setVisibility(f.id, f.visibility === 'private' ? 'public' : 'private') });
    }
-   if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享设置', fn: () => openShareSettings(f.id, 'file') });
+   if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享', fn: () => openShareSettings(f.id, 'file') });
    if (canUserDelete()) items.push({ icon: ICONS.trash, label: '移入回收站', danger: true, fn: () => removeFile(f.id, f.name) });
   }
  } else {
@@ -3715,7 +3669,7 @@ function openCtxMenu(e, id, kind) {
     items.push({ icon: ICONS.move, label: '移动文件夹', fn: () => openMoveModal([fd.id], 'folder', fd.name) });
     items.push({ icon: ICONS.pencil, label: '重命名', fn: () => renameFolder(fd.id, fd.name) });
    }
-   if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享设置', fn: () => openShareSettings(fd.id, 'folder') });
+   if (canUserShare()) items.push({ icon: ICONS.lock, label: '分享', fn: () => openShareSettings(fd.id, 'folder') });
    if (canUserDelete()) items.push({ icon: ICONS.trash, label: '删除文件夹', danger: true, fn: () => deleteFolder(fd.id, fd.name) });
   }
  }
@@ -3810,7 +3764,7 @@ function legacyCopy(t, msg) {
  document.body.removeChild(ta);
 }
 async function fileUrl(id) {
- const f = allFiles.find(x => x.id === id);
+ const f = allFiles.find(x => x.id === id) || searchResults?.files.find(x => x.id === id);
  if (!f) return '';
  if (f.visibility === 'public') return location.origin + '/f/' + id;
  if (f.shareToken) return location.origin + '/s/' + f.shareToken;
@@ -3962,29 +3916,46 @@ $('shareCopyPackBtn').onclick = () => {
 
 async function openShareSettings(id, kind, fallbackName) {
  const isFolder = kind === 'folder';
- const name = fallbackName || (isFolder
- ? (currentFolders.find(x => x.id === id) || {}).name || '文件夹'
- : (allFiles.find(x => x.id === id) || {}).name || '文件');
+ const results = isFolder ? searchResults?.folders || currentFolders : searchResults?.files || allFiles;
+ const name = fallbackName || results.find(item => item.id === id)?.name || (isFolder ? '文件夹' : '文件');
+ const target = { id, isFolder };
+ shareSettingsTarget = target;
+ const button = $('shareSettingsOk');
+ const status = $('shareSettingsStatus');
  $('shareSettingsName').textContent = name;
+ status.className = 'msg';
+ status.textContent = '正在读取分享设置…';
+ button.disabled = true;
+ $('shareOptions').open = false;
+ $('shareSettingsOk').textContent = '创建并复制链接';
  $('shareCodeInput').value = '';
  syncMaxDlUI(0);
  syncShareExpUI(0, false);
  renderShareResultBox(null);
- try {
- const r = await fetch(`/api/${isFolder ? 'folders' : 'files'}/${id}/share`);
- const d = await r.json();
- if (d.ok && d.share) {
- $('shareCodeInput').value = d.share.code || '';
- const md = d.share.maxDownloads !== undefined ? Number(d.share.maxDownloads) : (d.share.burn ? 1 : 0);
- syncMaxDlUI(md);
- syncShareExpFromIso(d.share.expiresAt || null);
- renderShareResultBox(d.share);
- }
- } catch {}
- shareSettingsTarget = { id, isFolder };
  $('shareSettingsModal').classList.add('open');
- $('shareCodeInput').focus();
+ try {
+  const r = await fetch('/api/' + (isFolder ? 'folders' : 'files') + '/' + encodeURIComponent(id) + '/share');
+  const d = await r.json();
+  if (shareSettingsTarget !== target) return;
+  if (!r.ok || !d.ok) throw new Error(d.error || '读取分享设置失败');
+  if (d.share) {
+   $('shareCodeInput').value = d.share.code || '';
+   const md = d.share.maxDownloads !== undefined ? Number(d.share.maxDownloads) : (d.share.burn ? 1 : 0);
+   syncMaxDlUI(md);
+   syncShareExpFromIso(d.share.expiresAt || null);
+   renderShareResultBox(d.share);
+   button.textContent = '保存并复制链接';
+  }
+  status.textContent = '';
+  button.disabled = false;
+  button.focus();
+ } catch (error) {
+  if (shareSettingsTarget !== target) return;
+  status.className = 'msg err';
+  status.textContent = error.message || '读取失败，请关闭后重试';
+ }
 }
+
 function closeShareSettings() { $('shareSettingsModal').classList.remove('open'); shareSettingsTarget = null; }
 $('shareSettingsClose').onclick = closeShareSettings;
 $('shareSettingsCancel').onclick = closeShareSettings;
@@ -3993,32 +3964,48 @@ $('shareCodeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') 
 $('shareMaxDlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('shareSettingsOk').click(); });
 $('shareSettingsOk').onclick = async () => {
  if (!shareSettingsTarget) return;
- const { id, isFolder } = shareSettingsTarget;
+ const target = shareSettingsTarget;
+ const { id, isFolder } = target;
+ const button = $('shareSettingsOk');
+ const status = $('shareSettingsStatus');
+ button.disabled = true;
+ status.textContent = '';
  const code = $('shareCodeInput').value.trim();
  const maxDownloads = Math.max(0, parseInt($('shareMaxDlInput').value, 10) || 0);
  const burn = maxDownloads === 1;
  const payload = { code, burn, maxDownloads };
  if (shareExpDirty) payload.expiresHours = shareExpHours;
- const r = await fetch(`/api/${isFolder ? 'folders' : 'files'}/${id}/share`, {
- method: 'POST', headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify(payload),
- });
- const d = await r.json();
- if (!d.ok) { setMsg('生成分享链接失败：' + (d.error || ''), 'err'); return; }
- shareExpDirty = false;
- const info = {
- token: d.token,
- code: d.code !== undefined ? d.code : code,
- burn: d.burn !== undefined ? d.burn : burn,
- pickupCode: d.pickupCode || '',
- maxDownloads: d.maxDownloads !== undefined ? d.maxDownloads : maxDownloads,
- usedDownloads: d.usedDownloads || 0,
- expiresAt: d.expiresAt || null,
- };
- renderShareResultBox(info);
- const tip = '分享链接已复制' + (info.pickupCode ? ' · 取件码 ' + info.pickupCode : '') + (code ? '（提取码 ' + code + '）' : '') + (maxDownloads === 1 ? '（阅后即焚）' : maxDownloads > 1 ? `（限 ${maxDownloads} 次）` : '');
- copyText(location.origin + '/s/' + d.token, tip);
- loadList();
+ try {
+  const r = await fetch('/api/' + (isFolder ? 'folders' : 'files') + '/' + encodeURIComponent(id) + '/share', {
+   method: 'POST', headers: { 'Content-Type': 'application/json' },
+   body: JSON.stringify(payload),
+  });
+  const d = await r.json();
+  if (!r.ok || !d.ok) throw new Error(d.error || '生成分享链接失败');
+  if (shareSettingsTarget !== target) { loadList(); return; }
+  shareExpDirty = false;
+  const info = {
+  token: d.token,
+  code: d.code !== undefined ? d.code : code,
+  burn: d.burn !== undefined ? d.burn : burn,
+  pickupCode: d.pickupCode || '',
+  maxDownloads: d.maxDownloads !== undefined ? d.maxDownloads : maxDownloads,
+  usedDownloads: d.usedDownloads || 0,
+  expiresAt: d.expiresAt || null,
+  };
+  renderShareResultBox(info);
+  $('shareSettingsOk').textContent = '保存并复制链接';
+  const tip = '分享链接已复制' + (info.pickupCode ? ' · 取件码 ' + info.pickupCode : '') + (code ? '（提取码 ' + code + '）' : '') + (maxDownloads === 1 ? '（阅后即焚）' : maxDownloads > 1 ? `（限 ${maxDownloads} 次）` : '');
+  copyText(location.origin + '/s/' + d.token, tip);
+  loadList();
+ } catch (error) {
+  if (shareSettingsTarget === target) {
+   status.className = 'msg err';
+   status.textContent = error.message || '生成分享链接失败，请重试';
+  }
+ } finally {
+  if (shareSettingsTarget === target) button.disabled = false;
+ }
 };
 
 // r5: 首页 5 位短取件码查询
@@ -4162,7 +4149,6 @@ async function revokeApiToken(id, name) {
  showToast('吊销失败：网络错误', 'err');
  }
 }
-if ($('tokensBtn')) $('tokensBtn').onclick = openTokensModal;
 if ($('tokensClose')) $('tokensClose').onclick = closeTokensModal;
 if ($('tokensDoneBtn')) $('tokensDoneBtn').onclick = closeTokensModal;
 if ($('tokensModal')) $('tokensModal').onclick = (e) => { if (e.target.id === 'tokensModal') closeTokensModal(); };
@@ -4188,7 +4174,16 @@ async function removeFile(id, name) {
 
 const drop = $('drop'), fi = $('fileInput');
 drop.onclick = () => fi.click();
-fi.onchange = () => { if (fi.files.length) pickFiles([...fi.files]); };
+drop.onkeydown = (event) => {
+ if (event.key !== 'Enter' && event.key !== ' ') return;
+ event.preventDefault();
+ fi.click();
+};
+fi.onchange = () => {
+ const files = [...fi.files];
+ fi.value = '';
+ if (files.length) acceptPickedFiles(files);
+};
 ['dragover', 'dragenter'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', async e => {
@@ -4199,7 +4194,7 @@ drop.addEventListener('drop', async e => {
  if (dropped.hasDirs) {
   enqueueFolderFiles(dropped.files);
  } else {
-  pickFiles(dropped.files);
+  acceptPickedFiles(dropped.files);
  }
 });
 $('globalDrop').onclick = () => { dragDepth = 0; $('globalDrop').classList.remove('show'); };
@@ -4289,6 +4284,7 @@ function renderUploadQueue() {
  const cls = j.status === 'done' ? ' done' : (j.status === 'error' || j.status === 'canceled') ? ' err' : '';
  const stateCls = j.status === 'done' ? ' ok' : (j.status === 'error' || j.status === 'canceled') ? ' err' : '';
  const stateTxt = j.status === 'pending' ? '排队中' : j.status === 'compressing' ? '压缩中…' : j.status === 'uploading' ? (j.pct + '%') : j.status === 'done' ? '已完成' : j.status === 'canceled' ? '已取消' : '失败';
+ const canShare = j.status === 'done' && j.uploadedFile?.id && canUserShare();
  const canCancel = j.status === 'pending' || j.status === 'compressing' || j.status === 'uploading';
  const savedBadge = (j.origSize && j.compressedSize && j.compressedSize < j.origSize)
   ? `<span class="uq-saved" title="已压缩：${fmtSize(j.origSize)} → ${fmtSize(j.compressedSize)}">-${Math.max(1, Math.round((1 - j.compressedSize / j.origSize) * 100))}%</span>`
@@ -4298,9 +4294,24 @@ function renderUploadQueue() {
  <div class="uq-top"><span class="uq-name" title="${escapeHtml(j.file.name)}">${escapeHtml(j.file.name)}</span>${savedBadge}<span class="uq-state${stateCls}">${stateTxt}</span></div>
  <div class="uq-bar"><div style="width:${j.pct}%"></div></div>
  </div>
+ ${canShare ? `<button class="ghost uq-share" type="button" onclick="shareUploadedFile(${j.jid})">分享</button>` : ''}
  ${canCancel ? `<button class="uq-cancel" type="button" title="取消上传" aria-label="取消上传" onclick="cancelUploadJob(${j.jid})">${ICONS.close}</button>` : ''}
  </div>`;
  }).join('');
+}
+function clearCompletedUploads() {
+ queueDisplay = queueDisplay.filter(job => ['pending', 'uploading', 'compressing'].includes(job.status));
+ renderUploadQueue();
+}
+function shareUploadedFile(jid) {
+ const file = queueDisplay.find(job => job.jid === jid)?.uploadedFile;
+ if (file && canUserShare()) openShareSettings(file.id, 'file', file.name);
+}
+function completeUploadJob(job, file) {
+ job.pct = 100;
+ job.status = 'done';
+ job.uploadedFile = file;
+ renderUploadQueue();
 }
 function cancelUploadJob(jid) {
  const job = queueDisplay.find(j => j.jid === jid);
@@ -4320,22 +4331,32 @@ function cancelUploadJob(jid) {
  }
 }
 
+function acceptPickedFiles(files) {
+ if (authed || $('password').value.trim()) {
+  enqueueFiles(files);
+  return;
+ }
+ pickFiles(files);
+ $('password').focus();
+}
 function pickFiles(files) {
  const valid = filterByMaxSize(files);
  if (!valid.length) return;
  selectedFiles = valid;
  const names = valid.slice(0, 3).map(f => escapeHtml(f.name)).join('、');
  drop.innerHTML = `<div class="drop-icon">${ICONS.check}</div><div class="drop-main">已选 ${valid.length} 个文件：${names}${valid.length > 3 ? '…' : ''}</div><div class="drop-sub">点击下方“开始上传”按钮</div>`;
+ $('uploadBtn').hidden = false;
  $('uploadBtn').disabled = false;
  setMsg('');
 }
-function enqueueFilesDirect(valid) {
+function enqueueFilesDirect(valid, folderId) {
  if (!valid || !valid.length) return false;
  setUploadCollapsed(false);
+ if (!uploading && !uploadQueue.length) queueDisplay = [];
  const visibility = document.querySelector('input[name=vis]:checked').value;
  const expires = expireHours;
  for (const f of valid) {
-  const job = { jid: ++jobSeq, file: f, visibility, expires, status: 'pending', pct: 0, canceled: false, abortFn: null };
+  const job = { jid: ++jobSeq, file: f, folderId, visibility, expires, status: 'pending', pct: 0, canceled: false, abortFn: null };
   uploadQueue.push(job);
   queueDisplay.push(job);
  }
@@ -4347,14 +4368,15 @@ async function enqueueFiles(files, skipDupCheck) {
  if (!authed && !$('password').value.trim()) { setMsg('请先填上传密码', 'err'); return false; }
  const valid = filterByMaxSize(files);
  if (!valid.length) return false;
+ const folderId = (uploadDestOverride !== undefined ? uploadDestOverride : currentFolderId) || null;
  if (!skipDupCheck) {
-  const entries = valid.map(f => ({ file: f, folderId: currentFolderId || null }));
+  const entries = valid.map(f => ({ file: f, folderId }));
   const intercepted = await checkUploadDuplicatesAsync(entries, (chosenEntries) => {
-   enqueueFilesDirect(chosenEntries.map(e => e.file));
+   enqueueFilesDirect(chosenEntries.map(e => e.file), folderId);
   });
   if (intercepted) return true;
  }
- return enqueueFilesDirect(valid);
+ return enqueueFilesDirect(valid, folderId);
 }
 
 function normalizeRelPath(p) {
@@ -4416,6 +4438,7 @@ async function enqueueFolderFiles(files) {
  }
  const pushFolderEntries = (chosenEntries) => {
   if (!chosenEntries || !chosenEntries.length) return;
+  if (!uploading && !uploadQueue.length) queueDisplay = [];
   for (const en of chosenEntries) {
    const job = { jid: ++jobSeq, file: en.file, visibility, expires, folderId: en.folderId, status: 'pending', pct: 0, canceled: false, abortFn: null };
    uploadQueue.push(job);
@@ -4457,9 +4480,7 @@ async function processQueue() {
  fi.value = '';
  drop.innerHTML = getDropDefaultHtml();
  loadList();
- setTimeout(() => {
- if (!uploading && !uploadQueue.length) { queueDisplay = []; renderUploadQueue(); }
- }, 4000);
+ $('uploadBtn').hidden = true;
 }
 
 // 快速探测图片/视频分辨率（width × height，1.5s 超时兜底，绝不阻塞上传）
@@ -4754,7 +4775,7 @@ async function uploadChunked(job, idx, total, targetFolderId, pw) {
   ...(job.dims && job.dims.width ? { width: job.dims.width, height: job.dims.height } : {}),
  });
  localStorage.removeItem(resumeKey);
- job.pct = 100; job.status = 'done';
+ completeUploadJob(job, d.file);
  setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok');
  await waitThumb(d.file, f);
  } catch (e) {
@@ -4829,7 +4850,7 @@ async function uploadOne(job, idx, total) {
    let d = {};
    try { d = JSON.parse(xhr.responseText); } catch {}
    if (xhr.status === 200 && d.ok) {
-    job.pct = 100; job.status = 'done';
+    completeUploadJob(job, d.file);
     setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok');
     await waitThumb(d.file, f);
    } else {
@@ -4869,7 +4890,7 @@ async function uploadOne(job, idx, total) {
   id: d.id, key: d.key, password: pw || undefined,
   ...(job.dims?.width ? { width: job.dims.width, height: job.dims.height } : {}),
  });
- job.pct = 100; job.status = 'done';
+ completeUploadJob(job, d2.file);
  setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok');
  await waitThumb(d2.file, f);
  maybeAutoCopyUploaded(d2.file);
@@ -4895,7 +4916,7 @@ async function uploadOne(job, idx, total) {
  xhr.onload = async () => {
  let d = {};
  try { d = JSON.parse(xhr.responseText); } catch {}
- if (xhr.status === 200 && d.ok) { job.pct = 100; job.status = 'done'; setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok'); await waitThumb(d.file, f); maybeAutoCopyUploaded(d.file); }
+ if (xhr.status === 200 && d.ok) { completeUploadJob(job, d.file); setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok'); await waitThumb(d.file, f); maybeAutoCopyUploaded(d.file); }
  else { job.status = 'error'; setMsg(`第 ${idx} 个上传失败：` + (d.error || ('HTTP ' + xhr.status)), 'err'); }
  resolve();
  };
@@ -5064,13 +5085,13 @@ async function loadShareFolder(folderId) {
  $('shareCard').innerHTML = '<div class="empty">加载失败，请稍后再试</div>';
  }
 }
-function shareLimitBarHtml(sh) {
+function shareLimitBarHtml(sh, includeQuota = true) {
  if (!sh) return '';
  const chips = [];
  if (sh.pickupCode) chips.push(`<span class="share-chip code-chip" title="点此复制取件码" onclick="copyText('${escapeHtml(sh.pickupCode)}', '取件码已复制')">取件码 ${escapeHtml(sh.pickupCode)}</span>`);
  const md = Number(sh.maxDownloads || (sh.burn ? 1 : 0));
  const ud = Number(sh.usedDownloads || 0);
- if (md > 0) {
+ if (includeQuota && md > 0) {
  const rem = Math.max(0, md - ud);
  const label = md === 1 ? '阅后即焚（仅限下载 1 次）' : `剩余 ${rem} / ${md} 次下载`;
  chips.push(`<span class="share-chip${rem <= 1 ? ' warn' : ''}">${label}</span>`);
@@ -5132,10 +5153,10 @@ function renderShareFolder(d) {
  </div>
  </div>`).join('');
  $('shareCard').innerHTML = `
- ${shareLimitBarHtml(d.share)}
+ ${shareLimitBarHtml(d.share, false)}
  <div class="share-folder-bar">
   <div class="share-folder-head" style="font-size:16px;font-weight:600;margin-bottom:0">${ICONS.folderSolid} ${escapeHtml(d.folder.name)}</div>
-  <div class="share-folder-actions">${galBtnHtml}${zipBtnHtml}</div>
+  <div class="share-folder-actions">${galBtnHtml}${limited && shareFiles.length ? '<span class="meta share-zip-quota" id="shareZipQuota" aria-live="polite"></span>' : ''}${zipBtnHtml}</div>
  </div>
  <div class="share-zip-status" id="shareZipStatus"></div>
  <div class="crumbs">${crumbs}</div>
@@ -5149,6 +5170,8 @@ function renderShareFolder(d) {
  </div>`).join('')}
  ${filesHtml}
  ${!(d.folders || []).length && !(d.files || []).length ? '<div class="empty">这个文件夹是空的</div>' : ''}`;
+ $('shareCard').querySelectorAll('[data-share-zip-id]').forEach(input => input.onchange = updateShareZipQuota);
+ updateShareZipQuota();
 }
 function previewShare(id) {
  const f = shareFiles.find(x => x.id === id);
@@ -5323,7 +5346,6 @@ document.querySelectorAll('#copyFmtOpts .fmt-opt').forEach(b => {
   document.querySelectorAll('#copyFmtOpts .fmt-opt').forEach(x => x.classList.toggle('active', x === b));
  };
 });
-if ($('copyFmtBtn')) $('copyFmtBtn').onclick = openCopyFmtModal;
 if ($('copyFmtClose')) $('copyFmtClose').onclick = closeCopyFmtModal;
 if ($('copyFmtCancel')) $('copyFmtCancel').onclick = closeCopyFmtModal;
 if ($('copyFmtModal')) $('copyFmtModal').onclick = (e) => { if (e.target.id === 'copyFmtModal') closeCopyFmtModal(); };
@@ -5383,12 +5405,14 @@ function openNavDrawer() {
  applyDrawerSide();
  const m = $('topMoreMenu'), mask = $('navDrawerMask');
  if (m) m.classList.add('open');
+ $('topMoreBtn').setAttribute('aria-expanded', 'true');
  if (mask) mask.classList.add('open');
  lockDrawerScroll();
 }
 function closeNavDrawer() {
  const m = $('topMoreMenu'), mask = $('navDrawerMask');
  if (m) m.classList.remove('open');
+ $('topMoreBtn').setAttribute('aria-expanded', 'false');
  if (mask) mask.classList.remove('open');
  unlockDrawerScroll();
 }
@@ -5417,6 +5441,7 @@ window.addEventListener('keydown', (e) => {
   closeNavDrawer();
  }
 });
+if ($('mobCommandBtn')) $('mobCommandBtn').onclick = () => { closeNavDrawer(); openCmdPalette(); };
 if ($('mobCopyFmtBtn')) $('mobCopyFmtBtn').onclick = () => { openCopyFmtModal(); };
 if ($('mobAnnounceBtn')) $('mobAnnounceBtn').onclick = () => { editAnnouncement(); };
 if ($('mobTokensBtn')) $('mobTokensBtn').onclick = () => { openTokensModal(); };
@@ -5456,7 +5481,6 @@ document.querySelectorAll('#transferModeOpts .mode-opt').forEach(b => {
   syncTransferModeOptsUI();
  };
 });
-if ($('transferModeBtn')) $('transferModeBtn').onclick = openTransferModeModal;
 if ($('mobTransferModeBtn')) $('mobTransferModeBtn').onclick = () => { openTransferModeModal(); };
 if ($('transferModeClose')) $('transferModeClose').onclick = closeTransferModeModal;
 if ($('transferModeCancel')) $('transferModeCancel').onclick = closeTransferModeModal;
@@ -5743,7 +5767,6 @@ function collectPoolPayload() {
   isDefault: $('pfDefault').checked,
  };
 }
-if ($('poolsBtn')) $('poolsBtn').onclick = openPoolsModal;
 if ($('mobPoolsBtn')) $('mobPoolsBtn').onclick = () => { openPoolsModal(); };
 if ($('poolsClose')) $('poolsClose').onclick = closePoolsModal;
 if ($('poolsDoneBtn')) $('poolsDoneBtn').onclick = closePoolsModal;
@@ -6025,7 +6048,6 @@ if ($('appearUploadInput')) {
   }
  };
 }
-if ($('appearanceBtn')) $('appearanceBtn').onclick = openAppearanceModal;
 if ($('mobAppearanceBtn')) $('mobAppearanceBtn').onclick = () => { openAppearanceModal(); };
 if ($('appearanceClose')) $('appearanceClose').onclick = () => closeAppearanceModal(false);
 if ($('apCancelBtn')) $('apCancelBtn').onclick = () => closeAppearanceModal(false);
@@ -6193,7 +6215,6 @@ async function removeDropLink(token, title) {
  } catch { showToast('网络错误', 'err'); }
 }
 
-if ($('dropsBtn')) $('dropsBtn').onclick = () => openDropsModal();
 if ($('mobDropsBtn')) $('mobDropsBtn').onclick = () => { openDropsModal(); };
 if ($('dropsClose')) $('dropsClose').onclick = closeDropsModal;
 if ($('dropsDoneBtn')) $('dropsDoneBtn').onclick = closeDropsModal;
@@ -6577,7 +6598,6 @@ function collectTgForm() {
 }
 
 if ($('tgEnabled')) $('tgEnabled').onchange = syncTgStatusTag;
-if ($('notifyBtn')) $('notifyBtn').onclick = openNotifyModal;
 if ($('mobNotifyBtn')) $('mobNotifyBtn').onclick = () => { openNotifyModal(); };
 if ($('notifyClose')) $('notifyClose').onclick = closeNotifyModal;
 if ($('tgCancelBtn')) $('tgCancelBtn').onclick = closeNotifyModal;
@@ -7343,8 +7363,6 @@ let trashRetentionDays = 7;
 function updateTrashBadge(count) {
  const n = Math.max(0, Number(count) || 0);
  const txt = n > 99 ? '99+' : String(n);
- const b1 = $('trashBadge');
- if (b1) { b1.textContent = txt; b1.classList.toggle('show', n > 0); }
  const b2 = $('mobTrashBadge');
  if (b2) { b2.textContent = txt; b2.classList.toggle('show', n > 0); }
 }
@@ -7527,7 +7545,6 @@ async function emptyTrashAll() {
  }
 }
 
-if ($('trashBtn')) $('trashBtn').onclick = openTrashModal;
 if ($('mobTrashBtn')) $('mobTrashBtn').onclick = () => { openTrashModal(); };
 if ($('trashClose')) $('trashClose').onclick = closeTrashModal;
 if ($('trashDoneBtn')) $('trashDoneBtn').onclick = closeTrashModal;
@@ -7921,17 +7938,26 @@ if ($('moveNewFolderName')) $('moveNewFolderName').addEventListener('keydown', (
 });
 
 // ---- v3.3.10 / r19: 主站与分享页文件夹打包下载 ----
-async function downloadShareFolderZip() {
- const d = lastShareFolderData;
- const allFiles = d?.files || [];
+function getShareZipSelection(data) {
+ const allFiles = data?.files || [];
  const selected = new Set(Array.from(document.querySelectorAll('[data-share-zip-id]:checked'), input => input.dataset.shareZipId));
  const files = selected.size ? allFiles.filter(file => selected.has(file.id)) : allFiles;
+ const cost = files.filter(file => file.size <= ZIP_MAX_SINGLE_BYTES).length;
+ const max = Number(data?.share?.maxDownloads || (data?.share?.burn ? 1 : 0));
+ const remaining = Math.max(0, max - Number(data?.share?.usedDownloads || 0));
+ return { files, selectedCount: selected.size, cost, max, remaining };
+}
+function updateShareZipQuota() {
+ const label = $('shareZipQuota');
+ if (!label) return;
+ const { selectedCount, cost, remaining } = getShareZipSelection(lastShareFolderData);
+ label.textContent = ['剩余 ' + remaining + ' 次', ...(selectedCount ? ['已选 ' + selectedCount + ' 个'] : []), '打包需 ' + cost + ' 次'].join(' · ');
+}
+async function downloadShareFolderZip() {
+ const d = lastShareFolderData;
+ const { files, cost: count, max: md, remaining: rem } = getShareZipSelection(d);
  if (!files.length) return;
- const sh = d?.share;
- const md = Number(sh?.maxDownloads || (sh?.burn ? 1 : 0));
  if (md > 0) {
-  const rem = Math.max(0, md - Number(sh.usedDownloads || 0));
-  const count = files.filter(file => file.size <= ZIP_MAX_SINGLE_BYTES).length;
   if (count > rem) {
    $('shareZipStatus').textContent = rem
     ? `仅剩 ${rem} 次下载。请勾选不超过 ${rem} 个文件再打包。`
@@ -7962,12 +7988,14 @@ async function downloadShareFolderZip() {
   if (md > 0) {
    try {
     const params = new URLSearchParams({ folderId: d.current?.id || '', code: shareCode || '' });
-    const refreshed = await (await fetch('/api/share/' + encodeURIComponent(shareToken) + '?' + params)).json();
+    const refreshedResponse = await fetch('/api/share/' + encodeURIComponent(shareToken) + '?' + params);
+    const refreshed = await refreshedResponse.json();
     if (refreshed.ok) d.share = refreshed.share;
-    else if (md === 1) d.share.usedDownloads = md;
+    else if (refreshedResponse.status === 410) d.share.usedDownloads = md;
    } catch {}
   }
  } finally {
+  if (d === lastShareFolderData) updateShareZipQuota();
   if (btn) btn.disabled = false;
  }
 }
@@ -8141,7 +8169,6 @@ async function revokeAdminShare(token) {
  } catch { showToast('网络错误', 'err'); }
 }
 
-if ($('sharesMgrBtn')) $('sharesMgrBtn').onclick = () => openSharesMgrModal();
 if ($('mobSharesMgrBtn')) $('mobSharesMgrBtn').onclick = () => { openSharesMgrModal(); };
 if ($('sharesMgrClose')) $('sharesMgrClose').onclick = closeSharesMgrModal;
 if ($('sharesMgrDoneBtn')) $('sharesMgrDoneBtn').onclick = closeSharesMgrModal;
@@ -8166,101 +8193,6 @@ if ($('shareSettingsOk')) {
  });
 }
 
-
-// ---- v3.4.6 / r25: 桌面端顶栏图标左键长按拖拽排序 + 悬浮提示 + 一键重置 ----
-const TOPBAR_ORDER_KEY = 'fs-topbar-order';
-const TOPBAR_DEFAULT_ORDER = ['copyFmtBtn', 'announceBtn', 'sharesMgrBtn', 'dropsBtn', 'poolsBtn', 'appearanceBtn', 'transferModeBtn', 'notifyBtn', 'tokensBtn', 'trashBtn'];
-function applyTopbarOrder() {
- const wrap = document.querySelector('.topbar .top-actions');
- if (!wrap) return;
- const anchor = $('topMoreBtn') ? $('topMoreBtn').closest('.top-more-wrap') : $('loginbar');
- let saved = [];
- try { saved = JSON.parse(localStorage.getItem(TOPBAR_ORDER_KEY) || '[]'); } catch {}
- const order = Array.isArray(saved) && saved.length
-  ? [...saved.filter(id => TOPBAR_DEFAULT_ORDER.includes(id)), ...TOPBAR_DEFAULT_ORDER.filter(id => !saved.includes(id))]
-  : TOPBAR_DEFAULT_ORDER;
- for (const id of order) {
-  const el = $(id);
-  if (el && el.parentNode === wrap) wrap.insertBefore(el, anchor || $('loginbar'));
- }
-}
-function saveTopbarOrder() {
- const wrap = document.querySelector('.topbar .top-actions');
- if (!wrap) return;
- const ids = [...wrap.querySelectorAll(':scope > .desk-only-btn[id]')].map(el => el.id).filter(id => TOPBAR_DEFAULT_ORDER.includes(id));
- try { localStorage.setItem(TOPBAR_ORDER_KEY, JSON.stringify(ids)); } catch {}
-}
-(function initTopbarLongPressReorder() {
- applyTopbarOrder();
- const wrap = document.querySelector('.topbar .top-actions');
- if (!wrap) return;
- TOPBAR_DEFAULT_ORDER.forEach(id => {
-  const el = $(id);
-  if (!el) return;
-  const base = el.getAttribute('title') || el.getAttribute('aria-label') || '';
-  if (base && !base.includes('长按可拖动排序')) {
-   el.setAttribute('title', base + '（左键长按可拖动排序）');
-  }
- });
- let holdTimer = null, draggingEl = null, suppressClick = false, startX = 0, startY = 0;
- const clearDrag = () => {
-  clearTimeout(holdTimer); holdTimer = null;
-  if (draggingEl) {
-   draggingEl.classList.remove('tb-dragging');
-   wrap.querySelectorAll('.tb-drag-over').forEach(x => x.classList.remove('tb-drag-over'));
-   saveTopbarOrder();
-   showThemeToast('顶栏图标顺序已保存');
-   draggingEl = null;
-   setTimeout(() => { suppressClick = false; }, 120);
-  }
- };
- TOPBAR_DEFAULT_ORDER.forEach(id => {
-  const btn = $(id);
-  if (!btn) return;
-  btn.addEventListener('pointerdown', (e) => {
-   if (e.button !== 0 || e.pointerType === 'touch' || window.innerWidth <= 768) return;
-   startX = e.clientX; startY = e.clientY;
-   clearTimeout(holdTimer);
-   holdTimer = setTimeout(() => {
-    draggingEl = btn;
-    suppressClick = true;
-    btn.classList.add('tb-dragging');
-    showThemeToast('左右拖动调整顶栏顺序，松开自动保存');
-   }, 280);
-  });
-  btn.addEventListener('click', (e) => {
-   if (suppressClick) { e.preventDefault(); e.stopImmediatePropagation(); }
-  }, true);
- });
- window.addEventListener('pointermove', (e) => {
-  if (holdTimer && !draggingEl) {
-   if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) { clearTimeout(holdTimer); holdTimer = null; }
-   return;
-  }
-  if (!draggingEl) return;
-  const siblings = [...wrap.querySelectorAll(':scope > .desk-only-btn[id]')].filter(el => el !== draggingEl && el.style.display !== 'none');
-  wrap.querySelectorAll('.tb-drag-over').forEach(x => x.classList.remove('tb-drag-over'));
-  for (const sib of siblings) {
-   const r = sib.getBoundingClientRect();
-   if (e.clientX >= r.left && e.clientX <= r.right) {
-    sib.classList.add('tb-drag-over');
-    const mid = r.left + r.width / 2;
-    if (e.clientX < mid) wrap.insertBefore(draggingEl, sib);
-    else wrap.insertBefore(draggingEl, sib.nextSibling);
-    break;
-   }
-  }
- });
- window.addEventListener('pointerup', clearDrag);
- window.addEventListener('pointercancel', clearDrag);
- if ($('resetTopbarOrderBtn')) {
-  $('resetTopbarOrderBtn').onclick = () => {
-   try { localStorage.removeItem(TOPBAR_ORDER_KEY); } catch {}
-   applyTopbarOrder();
-   showToast('顶栏图标已恢复默认顺序', 'ok');
-  };
- }
-})();
 
 loadDropView().then(async (isDrop) => {
  if (isDrop) return;
@@ -8523,7 +8455,6 @@ async function openStatsModal() {
  }
 }
 function closeStatsModal() { $('statsModal').classList.remove('open'); }
-if ($('statsBtn')) $('statsBtn').onclick = openStatsModal;
 if ($('mobStatsBtn')) $('mobStatsBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openStatsModal(); };
 if ($('statsClose')) $('statsClose').onclick = closeStatsModal;
 if ($('statsDoneBtn')) $('statsDoneBtn').onclick = closeStatsModal;
@@ -8808,7 +8739,6 @@ function runCmdItem(idx) {
  closeCmdPalette();
  if (it && it.fn) it.fn();
 }
-if ($('cmdBtn')) $('cmdBtn').onclick = openCmdPalette;
 if ($('cmdClose')) $('cmdClose').onclick = closeCmdPalette;
 if ($('cmdPaletteModal')) $('cmdPaletteModal').onclick = (e) => { if (e.target.id === 'cmdPaletteModal') closeCmdPalette(); };
 if ($('cmdInput')) {
@@ -8898,7 +8828,6 @@ async function openAuditModal() {
  }
 }
 function closeAuditModal() { $('auditModal').classList.remove('open'); }
-if ($('auditBtn')) $('auditBtn').onclick = openAuditModal;
 if ($('mobAuditBtn')) $('mobAuditBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openAuditModal(); };
 if ($('auditClose')) $('auditClose').onclick = closeAuditModal;
 if ($('auditDoneBtn')) $('auditDoneBtn').onclick = closeAuditModal;
@@ -9192,8 +9121,6 @@ if ($('ghTokenClearBtn')) $('ghTokenClearBtn').onclick = async () => {
 if ($('ghTabs')) {
  $('ghTabs').querySelectorAll('button[data-ghtab]').forEach(b => { b.onclick = () => switchGhTab(b.dataset.ghtab); });
 }
-if ($('githubBtn')) $('githubBtn').onclick = () => openGithubModal('manual');
-if ($('githubPullBtn')) $('githubPullBtn').onclick = () => openGithubModal('manual');
 if ($('mobGithubBtn')) $('mobGithubBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openGithubModal('manual'); };
 if ($('ghClose')) $('ghClose').onclick = closeGithubModal;
 if ($('ghDoneBtn')) $('ghDoneBtn').onclick = closeGithubModal;
@@ -9419,7 +9346,6 @@ window.deleteUserCard = async (id, uname) => {
  if (r.ok && d.ok) { setMsg(`已删除账号 ${uname}`, 'ok'); loadUsersList(); }
  else setMsg(d.error || '删除失败', 'err');
 };
-if ($('usersBtn')) $('usersBtn').onclick = () => openUsersModal();
 if ($('mobUsersBtn')) $('mobUsersBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openUsersModal(); };
 if ($('usersClose')) $('usersClose').onclick = () => closeUsersModal();
 if ($('usersDoneBtn')) $('usersDoneBtn').onclick = () => closeUsersModal();

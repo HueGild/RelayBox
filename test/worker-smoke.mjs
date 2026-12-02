@@ -80,6 +80,18 @@ try {
   const visibility = await send('/api/files/' + id + '/visibility', 'POST', { visibility: 'private' }, cookie);
   assert.equal(visibility.status, 200, await visibility.text());
   assert.equal((await request(fileURL, { headers: { 'If-None-Match': newETag } })).status, 403);
+  const directory = await (await request('/api/files?limit=1&view=directory', { headers: { Cookie: cookie } })).json();
+  assert.equal(directory.files[0].visibility, 'private');
+  assert.ok(!Object.hasOwn(directory, 'trashCount'));
+
+  const share = await (await send('/api/files/' + id + '/share', 'POST', {}, cookie)).json();
+  assert.ok(share.ok);
+  assert.match(share.pickupCode, /^[A-Z0-9]{5}$/);
+  assert.equal((await request(fileURL)).status, 403);
+  const shared = await request(fileURL + '?share=' + share.token + '&download=1');
+  assert.equal(shared.status, 200);
+  assert.equal(await shared.text(), 'abc456');
+
   const page = await request('/api/files?limit=1&view=page', { headers: { Cookie: cookie } });
   assert.equal((await page.json()).files[0].id, id);
   const search = async (query, authenticated = true) => (await request('/api/search?' + new URLSearchParams(query), {
@@ -90,7 +102,7 @@ try {
   assert.deepEqual((await search(filters, false)).files, []);
   assert.deepEqual((await search({ ...filters, minBytes: 7 })).files, []);
   assert.deepEqual((await search({ ...filters, folderId: 'other' })).files, []);
-  console.log('Worker smoke passed: migrations, HTTP upload, WebDAV revisions, cache revocation, compact listing and filtered search.');
+  console.log('Worker smoke passed: migrations, HTTP upload, WebDAV revisions, cache revocation, compact directory, private file sharing and filtered search.');
 } catch (error) {
   console.error(output);
   throw error;

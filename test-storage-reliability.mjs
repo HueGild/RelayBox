@@ -71,6 +71,7 @@ function fixture(t, uploadPassword = 'local-test-password') {
     enabled: true,
     proxySupported: true,
     freeBytes: () => Infinity,
+    totalBytes: () => 0,
     failDelete: new Set(),
     completeCalls: 0,
     async head(key) { return objects.get(key) || null; },
@@ -269,6 +270,45 @@ test('ZIP preserves every file and reserved names with numeric suffixes', async 
   `, partialContext), true);
   assert.deepEqual([...packed.keys()], ['files/a.txt']);
   assert.match(messages.at(-1), /已保存 1 个文件，1 个失败/);
+});
+
+test('completed uploads open sharing and limited ZIP shows the cost of selected files', () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const queue = html.slice(html.indexOf('let jobSeq ='), html.indexOf('function cancelUploadJob'));
+  const zip = html.slice(html.indexOf('function getShareZipSelection('), html.indexOf('async function downloadShareFolderZip'));
+  const elements = {
+    uploadQueueBox: { classList: { add() {}, remove() {} }, innerHTML: '' },
+    shareZipQuota: { textContent: '' },
+  };
+  const openCalls = [];
+  let canShare = true;
+  let selected = [];
+  const context = {
+    $: id => elements[id], ICONS: { close: 'close' }, escapeHtml: String, canUserShare: () => canShare,
+    openShareSettings: (...args) => openCalls.push(args),
+    document: { querySelectorAll: () => selected.map(id => ({ dataset: { shareZipId: id } })) },
+    ZIP_MAX_SINGLE_BYTES: 150,
+    lastShareFolderData: {
+      files: [{ id: 'one', size: 10 }, { id: 'two', size: 20 }, { id: 'large', size: 160 }],
+      share: { maxDownloads: 2, usedDownloads: 1 },
+    },
+  };
+  vm.runInNewContext(queue + zip + `
+    const job = { jid: 1, file: { name: 'a.txt' } };
+    queueDisplay.push(job);
+    completeUploadJob(job, { id: 'file-id', name: 'a.txt' });
+    shareUploadedFile(1);
+  `, context);
+  assert.match(elements.uploadQueueBox.innerHTML, /shareUploadedFile\(1\)/);
+  assert.deepEqual(openCalls, [['file-id', 'file', 'a.txt']]);
+  canShare = false;
+  context.renderUploadQueue();
+  assert.doesNotMatch(elements.uploadQueueBox.innerHTML, /shareUploadedFile/);
+  context.updateShareZipQuota();
+  assert.equal(elements.shareZipQuota.textContent, '剩余 1 次 · 打包需 2 次');
+  selected = ['two'];
+  context.updateShareZipQuota();
+  assert.equal(elements.shareZipQuota.textContent, '剩余 1 次 · 已选 1 个 · 打包需 1 次');
 });
 
 test('resuming uses the same folder, pool, visibility and expiry', async (t) => {
@@ -485,6 +525,50 @@ test('directory continuation avoids all-site listing and preserves file response
   assert.equal(page.totalFiles, 1);
   assert.equal(page.files[0].id, 'one');
   assert.equal(page.hasMore, false);
+});
+
+test('directory first page keeps access and upload settings without global aggregates', async (t) => {
+  const { db, meta, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  const now = new Date().toISOString();
+  for (const folder of [
+    { id: 'visible', name: 'Visible' },
+    { id: 'nested', name: 'Nested', parentId: 'visible' },
+    { id: 'hidden', name: 'Hidden' },
+  ]) await meta.createFolder({ ...folder, createdAt: now });
+  for (const [id, folderId, visibility] of [
+    ['public-child', 'nested', 'public'],
+    ['private-child', 'hidden', 'private'],
+    ['root-file', null, 'private'],
+  ]) {
+    await meta.createFile({ id, name: id, folderId, visibility, uploadedAt: now, storage: 'r2', storageKey: id, size: 3 });
+  }
+  const statements = [];
+  const prepare = db.prepare.bind(db);
+  db.prepare = sql => {
+    statements.push(sql);
+    return prepare(sql);
+  };
+  const list = async (path, auth) => {
+    const response = await json(path, undefined, { cookie: auth, method: 'GET' });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const lite = await list('/api/files?limit=5&view=directory', cookie);
+  const visitor = await list('/api/files?limit=5&view=directory');
+  assert.deepEqual(lite.files.map(file => file.id), ['root-file']);
+  assert.ok(lite.pools.some(pool => pool.id === 'builtin-r2'));
+  assert.equal(lite.folders.find(folder => folder.id === 'hidden').fileCount, 1);
+  assert.equal(lite.folders.find(folder => folder.id === 'visible').folderCount, 1);
+  assert.ok(lite.maxUploadSize > 0);
+  assert.ok(!Object.hasOwn(lite, 'trashCount'));
+  assert.deepEqual(visitor.files, []);
+  assert.deepEqual(visitor.folders.map(folder => folder.id), ['visible']);
+  assert.equal(visitor.folders[0].folderCount, 1);
+  assert.ok(!statements.some(sql => /GROUP BY effective_pool_id|SUM\(size\), 0\) AS total_bytes FROM files WHERE deleted_at IS NOT NULL/.test(sql)));
+  const legacy = await list('/api/files?limit=5', cookie);
+  assert.equal(legacy.trashCount, 0);
+  assert.ok(statements.some(sql => sql.includes('GROUP BY effective_pool_id')));
 });
 
 test('revoked content and thumbnails never consult old edge entries', async (t) => {
