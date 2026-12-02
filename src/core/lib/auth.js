@@ -47,6 +47,10 @@ export function clientMeta(c, deps) {
   return { uploadIp, uploadGeo };
 }
 
+export function hasAdminPassword(deps) {
+  return typeof deps.config.uploadPassword === 'string' && deps.config.uploadPassword.trim().length > 0;
+}
+
 /**
  * Unified auth context (v3.8.0):
  * - No valid session -> { authed: false, isAdmin: false, user: null }
@@ -72,7 +76,8 @@ export async function getAuthContext(c, deps) {
     return out;
   }
   if (!s.userId) {
-    const out = { authed: true, isAdmin: true, user: null };
+    const configured = hasAdminPassword(deps);
+    const out = { authed: configured, isAdmin: configured, user: null };
     try { if (c.set) c.set('_authCtx', out); } catch {}
     return out;
   }
@@ -192,11 +197,12 @@ export async function recordPasswordResult(deps, ip, ok, c, source) {
 
 /**
  * Endpoints that accept "logged-in admin OR password":
- * returns 'ok' | 'blocked' | 'wrong'.
+ * returns 'ok' | 'blocked' | 'wrong' | 'unconfigured'.
  * `password` is the caller-supplied password (JSON body field or X-Upload-Password).
  * Mirrors v2.8.4: success clears the failure record, failure counts toward the limit.
  */
 export async function authOrPassword(c, deps, password) {
+  if (!hasAdminPassword(deps)) return 'unconfigured';
   if (await isAuthed(c, deps)) return 'ok';
   const ip = clientIp(c, deps);
   if (await isBlocked(deps, ip)) return 'blocked';
@@ -210,6 +216,7 @@ export async function authOrPassword(c, deps, password) {
 
 /** The three standard auth-failure responses (same messages as v2.8.4). */
 export function authFail(c, status) {
+  if (status === 'unconfigured') return c.json({ ok: false, error: '管理员密码尚未配置' }, 503);
   if (status === 'blocked') return c.json({ ok: false, error: '尝试太频繁，10 分钟后再试' }, 429);
   return c.json({ ok: false, error: '密码不对' }, 401);
 }

@@ -1,8 +1,8 @@
 // RelayBox core lib — expiry + 7-day trash + stale-chunk + expired-user-session cleanup (v3.8.0).
 
-import { isExpired, log, CHUNK_TTL_MS } from './util.js';
-import { resolveUploadTarget, buildPoolSummaries } from '../routes/pools.js';
-import { trashTtlMsOf, isTrashExpired, purgeFilePermanently } from '../routes/trash.js';
+import { log, CHUNK_TTL_MS } from './util.js';
+import { resolveStorageForFile, buildPoolSummaries } from '../routes/pools.js';
+import { trashTtlMsOf, purgeFilePermanently } from '../routes/trash.js';
 import { maybeSendDailyReport } from './notify.js';
 import { runScheduledGithubWatches } from '../routes/github.js';
 
@@ -14,21 +14,8 @@ export async function cleanupExpired(deps) {
     deps.meta.listTrashExpiredFiles(now - ttlMs),
   ]);
 
-  for (const f of expired) {
-    try {
-      await purgeFilePermanently(deps, f);
-      log('expired file removed:', f.name);
-    } catch (e) {
-      log('expired delete failed:', f.name, e && e.message);
-    }
-  }
-  for (const f of trashExpired) {
-    try {
-      await purgeFilePermanently(deps, f);
-      log('trash expired file purged:', f.name);
-    } catch (e) {
-      log('trash purge failed:', f.name, e && e.message);
-    }
+  for (const file of [...expired, ...trashExpired]) {
+    if (await purgeFilePermanently(deps, file)) log('expired file removed:', file.name);
   }
 
   await deps.meta.deleteExpiredSessions(now);
@@ -53,19 +40,26 @@ export async function cleanupExpired(deps) {
 
 export async function cleanupChunks(deps) {
   try {
-    const stale = await deps.meta.listStaleChunkUploads(Date.now() - CHUNK_TTL_MS);
-    for (const u of stale) {
-      let drv = deps.r2;
-      if (u.poolId) {
-        try {
-          const resolved = await resolveUploadTarget(deps, u.poolId, 'r2');
-          if (resolved.ok) drv = resolved.driver;
-        } catch {}
+    const now = Date.now();
+    const cutoff = now - CHUNK_TTL_MS;
+    const retryBefore = now - 5 * 60 * 1000;
+    const stale = await deps.meta.listStaleChunkUploads(cutoff, retryBefore);
+    for (const uploadId of stale) {
+      try {
+        const task = await deps.meta.claimStaleChunkUpload(uploadId, cutoff, retryBefore);
+        if (!task) continue;
+        if (!task.completedAt && task.r2UploadId && task.storageKey) {
+          const resolved = await resolveStorageForFile(deps, task);
+          if (!resolved.ok) throw new Error(resolved.error);
+          await resolved.driver.abortMultipartUpload(task.r2UploadId, task.storageKey);
+          await resolved.driver.delete(task.storageKey);
+        }
+        await deps.meta.deleteChunkUpload(uploadId);
+      } catch (error) {
+        log('stale upload cleanup failed:', uploadId, error?.message);
       }
-      await deps.meta.deleteChunkUpload(u.uploadId, drv);
-      log('stale chunks removed:', u.uploadId);
     }
-  } catch (e) {
-    log('cleanupChunks error:', e && e.message);
+  } catch (error) {
+    log('cleanupChunks error:', error?.message);
   }
 }

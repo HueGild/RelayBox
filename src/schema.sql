@@ -129,7 +129,10 @@ CREATE TABLE chunk_uploads (
   visibility TEXT NOT NULL DEFAULT 'public',
   expires_hours INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  pool_id TEXT
+  pool_id TEXT,
+  file_id TEXT,
+  completed_at INTEGER,
+  touched_at INTEGER
 );
 CREATE INDEX idx_chunks_created ON chunk_uploads(created_at);
 

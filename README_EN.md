@@ -17,7 +17,7 @@
 
 ## Features
 
-- **Built-in R2 Proxy & Presigned Modes**: Proxy mode works out of the box with zero S3 API keys; presigned mode supports chunked resumable uploads up to `MAX_UPLOAD_SIZE` (default 5 GB).
+- **Built-in R2 Proxy & Presigned Modes**: Proxy mode works out of the box without S3 API keys. Presigned mode lets the browser PUT files directly to the bucket up to the default 100 MiB threshold. Larger files use resumable chunks through the Worker, up to `MAX_UPLOAD_SIZE` (default 5 GiB).
 - **Dynamic External S3 / R2 Pools**: Mount extra R2/B2/MinIO buckets from the web UI (AES-GCM encrypted credentials), optional `publicDomain` 302 preview redirect, and cross-pool streaming migration.
 - **Sub-Accounts & Temporary Test Accounts (v3.8.0)**: Create regular sub-accounts or expiring/quota-limited guest accounts (with 1-click presets for regular, 24h read-write test, and 7d read-only demo), PBKDF2-SHA256 Web Crypto password hashing, strict folder subtree sandboxing, per-user storage quotas, instant session kick/revocation, and 120s auto-hiding credential summaries.
 - **Sharing, Pickup Codes & Drop Links**: File/folder shares with extraction codes, independent expiry, download limits, burn-after-reading, 5-char pickup codes, Share Management Center, browser-side ZIP download, and write-only visitor drop boxes (`/d/:token`).
@@ -29,9 +29,9 @@
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/HueGild/relaybox)
 
 1. Enable **R2** in your Cloudflare Dashboard (10 GB/month free tier; payment method required on file, $0 within free tier).
-2. Click **Deploy to Cloudflare** above — Cloudflare clones this repo to your GitHub, automatically provisions a **D1 database** and **R2 bucket**, applies D1 migrations (`0001`–`0006`), and deploys your Worker.
-3. Add a Secret named `UPLOAD_PASSWORD` in **Workers & Pages → your Worker → Settings → Variables and Secrets**.
-4. Open your Worker URL and sign in (leave username blank for main admin)! *(Optional: add `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ACCOUNT_ID` + bucket CORS exposing `ETag` to enable presigned direct uploads for multi-GB files.)*
+2. Click **Deploy to Cloudflare** above — Cloudflare clones this repo to your GitHub, automatically provisions a **D1 database** and **R2 bucket**, applies the D1 migrations, and deploys your Worker.
+3. Set the `UPLOAD_PASSWORD` secret in the deployment form. If the field is absent, add the secret under **Settings → Variables and Secrets**. Admin login and password-based authorization stay disabled until it is configured.
+4. Open your Worker URL and sign in with a blank username and your admin password. To enable single-request presigned uploads, add `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ACCOUNT_ID`, and allow `PUT` from your site origin in bucket CORS.
 
 ## Manual CLI Deploy
 
@@ -58,8 +58,10 @@ npm run deploy
 
 ## Tests
 
+Use Node.js 22.13 or newer. GitHub Actions runs the tests on Node.js 24.
+
 ```sh
-# Runs 101 D1 regression & sub-account security tests (Node built-in node:sqlite)
+npm ci
 npm test
 ```
 

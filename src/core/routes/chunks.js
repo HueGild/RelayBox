@@ -1,10 +1,18 @@
 // RelayBox core routes — chunked upload (chunk / chunk-status / chunk-complete).
 // Supports built-in R2, built-in local disk (VPS), dynamic S3/R2 pools (v3.2), and sub-accounts (v3.8.0).
 
-import { readJsonBody, kindOf, extOf, keyOf, safeName, parseDim, parseExpiresHours, expiresAtOf, newId, CHUNK_SIZE, MIN_FREE_BYTES, MIME, log } from '../lib/util.js';
+import { readJsonBody, kindOf, extOf, safeName, parseDim, parseExpiresHours, expiresAtOf, CHUNK_SIZE, MIN_FREE_BYTES, log } from '../lib/util.js';
 import { getAuthContext, assertFolderInSubtree, checkUserQuota, auditUserPrefix, authOrPassword, authFail, clientMeta } from '../lib/auth.js';
 import { recordAudit } from '../lib/audit.js';
 import { resolveUploadTarget } from './pools.js';
+
+export function firstMissingPart(meta) {
+  const present = new Set(meta.received.filter((part) => part.etag).map((part) => part.partNumber));
+  for (let index = 0; index < meta.total; index++) {
+    if (!present.has(index)) return index;
+  }
+  return -1;
+}
 
 export function registerChunks(app) {
   app.post('/api/upload/chunk', async (c) => {
@@ -26,7 +34,7 @@ export function registerChunks(app) {
     const total = Number(q.total);
     const name = safeName(q.name || '');
     const size = Number(q.size);
-    if (!uploadId || !Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > deps.config.maxUploadSize) {
+    if (!uploadId || !Number.isInteger(index) || index < 0 || total !== Math.ceil(size / chunkSize) || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > deps.config.maxUploadSize) {
       return c.json({ ok: false, error: '参数不对' }, 400);
     }
     let reqFolderId = (typeof q.folderId === 'string' && q.folderId) ? q.folderId : null;
@@ -105,6 +113,7 @@ export function registerChunks(app) {
       return c.json({ ok: false, error: '分片信息和首次不一致' }, 400);
     }
     const updated = await deps.meta.writeChunkPart(uploadId, index, buf, targetDriver);
+    if (!updated) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
     return c.json({ ok: true, received: index, done: updated.received.length, total });
   });
 
@@ -125,7 +134,7 @@ export function registerChunks(app) {
     }
     return c.json({
       ok: true,
-      received: meta.received.map((r) => r.partNumber),
+      received: meta.received.filter((r) => r.etag).map((r) => r.partNumber),
       meta: { name: meta.name, size: meta.size, total: meta.total },
     });
   });
@@ -143,109 +152,68 @@ export function registerChunks(app) {
     }
     const meta = cleanId ? await deps.meta.getChunkUpload(cleanId) : null;
     if (!meta) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
-    if (authCtx.user) {
-      if (!(await assertFolderInSubtree(deps, meta.folderId, authCtx.user.rootFolderId))) {
-        return c.json({ ok: false, error: '无权完成该目录外的上传任务' }, 403);
+    if (authCtx.user && !(await assertFolderInSubtree(deps, meta.folderId, authCtx.user.rootFolderId))) {
+      return c.json({ ok: false, error: '无权完成该目录外的上传任务' }, 403);
+    }
+    const task = await deps.meta.touchChunkUpload(cleanId);
+    if (!task) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
+
+    const completed = async () => {
+      const file = await deps.meta.getFile(task.fileId);
+      if (!file || file.deletedAt || file.storageKey !== task.storageKey) {
+        return c.json({ ok: false, error: '已登记的文件不存在' }, 404);
       }
-      const qCheck = await checkUserQuota(deps, authCtx.user, meta.size);
+      if (authCtx.user && !(await assertFolderInSubtree(deps, file.folderId, authCtx.user.rootFolderId))) {
+        return c.json({ ok: false, error: '无权访问该文件' }, 403);
+      }
+      return c.json({ ok: true, file });
+    };
+    if (task.completedAt) return completed();
+    if (authCtx.user) {
+      const qCheck = await checkUserQuota(deps, authCtx.user, task.size);
       if (!qCheck.ok) {
         return c.json({ ok: false, error: '已超出账号空间配额' }, 413);
       }
     }
-    for (let i = 0; i < meta.total; i++) {
-      if (!meta.received.some((r) => r.partNumber === i) || !(await deps.meta.chunkPartExists(cleanId, i))) {
-        return c.json({ ok: false, error: `还缺第 ${i + 1} 片` }, 400);
-      }
-    }
-    const id = newId();
-    const ext = extOf(meta.name);
-    const finalKey = keyOf(id, meta.name);
-    const mime = MIME[ext] || 'application/octet-stream';
-    const tmpPath = deps.local.tempFilePath(`.tmp-chunk-${id}`);
-
-    let poolDriver = null;
-    if (meta.poolId) {
-      const resolved = await resolveUploadTarget(deps, meta.poolId, 'r2');
-      if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
-      poolDriver = resolved.driver;
-    }
-
+    const missing = firstMissingPart(task);
+    if (missing !== -1) return c.json({ ok: false, error: `还缺第 ${missing + 1} 片` }, 400);
+    const target = await resolveUploadTarget(deps, task.poolId, 'r2');
+    if (!target.ok) return c.json({ ok: false, error: target.error }, target.status || 400);
+    if (!task.r2UploadId || !task.storageKey) return c.json({ ok: false, error: '上传任务未初始化' }, 400);
     try {
-      if (meta.r2UploadId) {
-        // CF path: parts already uploaded to R2 / external S3 pool via writeChunkPart
-        const drv = poolDriver || deps.r2;
-        const assembled = await deps.meta.assembleChunks(cleanId, tmpPath, drv);
-        if (assembled !== meta.size) throw new Error('assembled size mismatch');
-        await drv.rename(meta.storageKey, finalKey);
-      } else if (poolDriver) {
-        // VPS path uploading to an external S3/R2 pool: stream parts via S3 multipart (zero full-file RAM)
-        if (meta.total === 1) {
-          const part0 = await deps.meta.readChunkPart(cleanId, 0);
-          if (!part0 || part0.length !== meta.size) throw new Error('assembled size mismatch');
-          await poolDriver.put(finalKey, part0, mime);
-        } else {
-          const mpuId = await poolDriver.createMultipartUpload(finalKey, mime);
-          const uploadedParts = [];
-          try {
-            let totalBytes = 0;
-            for (let i = 0; i < meta.total; i++) {
-              const partBuf = await deps.meta.readChunkPart(cleanId, i);
-              if (!partBuf) throw new Error(`missing chunk ${i}`);
-              totalBytes += partBuf.length;
-              const { etag } = await poolDriver.uploadPart(mpuId, finalKey, i + 1, partBuf);
-              uploadedParts.push({ partNumber: i + 1, etag });
-            }
-            if (totalBytes !== meta.size) throw new Error('assembled size mismatch');
-            await poolDriver.completeMultipartUpload(mpuId, finalKey, uploadedParts);
-          } catch (err) {
-            try { await poolDriver.abortMultipartUpload(mpuId, finalKey); } catch {}
-            throw err;
-          }
-        }
-      } else {
-        const assembled = await deps.meta.assembleChunks(cleanId, tmpPath);
-        if (assembled !== meta.size) throw new Error('assembled size mismatch');
-        if (meta.storage === 'r2') {
-          if (!deps.r2.enabled) throw new Error('R2 未配置');
-          await deps.r2.putFile(finalKey, tmpPath, mime);
-          await deps.local.removeTempFile(tmpPath);
-        } else {
-          await deps.local.importTempFile(tmpPath, finalKey);
-        }
-      }
+      if (await deps.meta.assembleChunks(task, target.driver) !== task.size) throw new Error('assembled size mismatch');
     } catch (e) {
       log('chunk assemble failed:', e && e.message);
-      await deps.local.removeTempFile(tmpPath);
-      return c.json({ ok: false, error: '合并失败：' + (e && e.message) }, 500);
+      return c.json({ ok: false, error: '合并失败，请重试' }, 500);
     }
-    try { await deps.meta.deleteChunkUpload(cleanId, poolDriver || deps.r2); } catch {}
-    const folders = await deps.meta.listFolders();
-    const folderId = (typeof meta.folderId === 'string' && meta.folderId && folders.some((fd) => fd.id === meta.folderId))
-      ? meta.folderId
+
+    const ext = extOf(task.name);
+    const folderId = task.folderId && await deps.meta.getFolder(task.folderId)
+      ? task.folderId
       : (authCtx.user ? authCtx.user.rootFolderId : null);
     const { uploadIp, uploadGeo } = clientMeta(c, deps);
     const item = {
-      id, name: meta.name, size: meta.size, ext, kind: kindOf(ext),
-      visibility: meta.visibility, storage: meta.storage, storageKey: finalKey, folderId,
-      expiresAt: expiresAtOf(meta.expiresHours),
+      id: task.fileId, name: task.name, size: task.size, ext, kind: kindOf(ext),
+      visibility: task.visibility, storage: task.storage, storageKey: task.storageKey, folderId,
+      expiresAt: expiresAtOf(task.expiresHours),
       uploadedAt: new Date().toISOString(),
       downloads: 0,
       uploadIp, uploadGeo,
       width: parseDim(body.width),
       height: parseDim(body.height),
-      poolId: meta.poolId || null,
+      poolId: task.poolId || null,
       ownerId: authCtx.user ? authCtx.user.id : null,
     };
     try {
-      await deps.meta.createFile(item);
+      if (!(await deps.meta.createFile(item, { uploadId: cleanId }))) return completed();
     } catch (e) {
       log('meta save failed:', e && e.message);
       return c.json({ ok: false, error: '保存失败' }, 500);
     }
     if (authCtx.user) {
-      await recordAudit(deps, c, 'file_upload', meta.name, `${auditUserPrefix(authCtx)}${meta.size} bytes (chunked)`);
+      await recordAudit(deps, c, 'file_upload', task.name, `${auditUserPrefix(authCtx)}${task.size} bytes (chunked)`);
     }
-    log('uploaded (chunked):', meta.name, (meta.size / 1024 / 1024).toFixed(2) + 'MB', meta.poolId || meta.storage);
+    log('uploaded (chunked):', task.name, (task.size / 1024 / 1024).toFixed(2) + 'MB', task.poolId || task.storage);
     return c.json({ ok: true, file: item });
   });
 }

@@ -150,7 +150,7 @@ async function authenticateDav(c, deps) {
   }
 
   // 2) Fallback: admin + uploadPassword via HTTP Basic Auth
-  if (!isBearer && username === 'admin' && deps.config.uploadPassword && secret === deps.config.uploadPassword) {
+  if (!isBearer && username === 'admin' && deps.config.uploadPassword?.trim() && secret === deps.config.uploadPassword) {
     await deps.meta.clearFailures(ip);
     return { ok: true, principal: 'admin', token: null };
   }
@@ -326,8 +326,11 @@ async function deleteFolderSubtree(deps, rootFolderId, permanent = false, c = nu
 
   const subtreeFiles = subtreeIds.length ? await deps.meta.listFilesInFolders(subtreeIds) : [];
   for (const f of subtreeFiles) {
-    if (permanent) await purgeFilePermanently(deps, f, c);
-    else await moveFileToTrash(deps, f, c);
+    if (permanent) {
+      if (!(await purgeFilePermanently(deps, f, c))) return false;
+    } else {
+      await moveFileToTrash(deps, f, c);
+    }
   }
   // Delete folders bottom-up (children before parents)
   for (const fid of subtreeIds) {
@@ -335,6 +338,7 @@ async function deleteFolderSubtree(deps, rootFolderId, permanent = false, c = nu
     if (share) await deps.meta.deleteShare(share.token);
     await deps.meta.deleteFolder(fid);
   }
+  return true;
 }
 
 async function copyFileItem(deps, c, srcFile, targetFolderId, targetName, maxBytes) {
@@ -682,12 +686,19 @@ export function registerWebdav(app) {
       }
       const permanent = url.searchParams.get('permanent') === '1';
       if (node.type === 'file') {
-        if (permanent) await purgeFilePermanently(deps, node.file, c);
-        else await moveFileToTrash(deps, node.file, c);
+        if (permanent) {
+          if (!(await purgeFilePermanently(deps, node.file, c))) {
+            return new Response('Storage deletion failed', { status: 503 });
+          }
+        } else {
+          await moveFileToTrash(deps, node.file, c);
+        }
         log('webdav DELETE file:', segments.join('/'));
         return new Response(null, { status: 204 });
       }
-      await deleteFolderSubtree(deps, node.folder.id, permanent, c);
+      if (!(await deleteFolderSubtree(deps, node.folder.id, permanent, c))) {
+        return new Response('Storage deletion failed', { status: 503 });
+      }
       log('webdav DELETE folder:', segments.join('/'));
       return new Response(null, { status: 204 });
     }

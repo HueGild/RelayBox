@@ -8,6 +8,7 @@ import {
   parseDim, isExpired, CHUNK_SIZE, MIN_FREE_BYTES, MIME, log,
 } from '../lib/util.js';
 import { isAuthed, isBlocked, clientIp, clientMeta, recordFailureWithAlert } from '../lib/auth.js';
+import { firstMissingPart } from './chunks.js';
 import { notifyDropUpload } from '../lib/notify.js';
 import { buildPoolSummaries, resolveUploadTarget } from './pools.js';
 
@@ -41,11 +42,11 @@ async function resolveDefaultTarget(deps) {
   return resolveUploadTarget(deps, summary.defaultPoolId);
 }
 
-async function verifyDropForUpload(c, deps, token, password) {
+async function verifyDropForUpload(c, deps, token, password, { allowFull = false } = {}) {
   const drop = await deps.meta.getDropLink(token);
   if (!drop) return { ok: false, status: 404, error: '收集箱不存在或已关闭' };
   if (dropExpired(drop)) return { ok: false, status: 410, error: '该文件收集箱已过期' };
-  if (dropFull(drop)) return { ok: false, status: 410, error: '该文件收集箱份数已满' };
+  if (!allowFull && dropFull(drop)) return { ok: false, status: 410, error: '该文件收集箱份数已满' };
 
   if (drop.passwordHash) {
     const ip = clientIp(c, deps);
@@ -82,6 +83,15 @@ async function fireDropNotify(deps, c, drop, item, usedFiles) {
     maxFiles: drop.maxFiles || 0,
     ip: item.uploadIp,
     geo: item.uploadGeo,
+  });
+}
+
+function dropUploadResponse(c, drop, file, usedFiles) {
+  return c.json({
+    ok: true,
+    file: { id: file.id, name: file.name, size: file.size },
+    usedFiles,
+    maxFiles: drop.maxFiles || 0,
   });
 }
 
@@ -285,11 +295,6 @@ export function registerDrops(app) {
       return c.json({ ok: false, error: '保存失败' }, 500);
     }
 
-    const inc = await deps.meta.incrementDropLinkFiles(drop.token);
-    if (inc === 0) {
-      try { await target.driver.delete(key); } catch {}
-      return c.json({ ok: false, error: '该文件收集箱份数已满' }, 410);
-    }
 
     const { uploadIp, uploadGeo } = clientMeta(c, deps);
     const item = {
@@ -303,21 +308,23 @@ export function registerDrops(app) {
       height: parseDim(q.height),
       poolId: target.poolId,
     };
+    let result;
     try {
-      await deps.meta.createFile(item);
+      result = await deps.meta.createFile(item, { dropToken: drop.token });
     } catch (e) {
-      log('drop meta save failed:', e && e.message);
+      log('drop proxy registration failed:', e && e.message);
+      try {
+        if (!(await deps.meta.getFile(item.id))) await target.driver.delete(key);
+      } catch {}
+      return c.json({ ok: false, error: '保存失败，请重试' }, 500);
+    }
+    if (!result) {
       try { await target.driver.delete(key); } catch {}
-      return c.json({ ok: false, error: '保存失败' }, 500);
+      return c.json({ ok: false, error: '收集箱已关闭、过期、超出大小限制或份数已满' }, 410);
     }
     log('drop uploaded (proxy):', drop.title, filename, (bytes.byteLength / 1024 / 1024).toFixed(2) + 'MB');
-    await fireDropNotify(deps, c, drop, item, (drop.usedFiles || 0) + 1);
-    return c.json({
-      ok: true,
-      file: { id: item.id, name: item.name, size: item.size },
-      usedFiles: (drop.usedFiles || 0) + 1,
-      maxFiles: drop.maxFiles || 0,
-    });
+    await fireDropNotify(deps, c, drop, item, result.usedFiles);
+    return dropUploadResponse(c, drop, item, result.usedFiles);
   });
 
   // 2) 预签名直传（申请 URL）
@@ -359,7 +366,7 @@ export function registerDrops(app) {
     const deps = c.get('deps');
     const token = decodeURIComponent(c.req.param('token'));
     const body = await readJsonBody(c);
-    const check = await verifyDropForUpload(c, deps, token, body.password || '');
+    const check = await verifyDropForUpload(c, deps, token, body.password || '', { allowFull: true });
     if (!check.ok) {
       return c.json({ ok: false, error: check.error, ...(check.needPassword ? { needPassword: true } : {}) }, check.status);
     }
@@ -373,7 +380,9 @@ export function registerDrops(app) {
       return c.json({ ok: false, error: '参数不对' }, 400);
     }
     const existing = await deps.meta.getFile(body.id);
-    if (existing) return c.json({ ok: true, file: { id: existing.id, name: existing.name, size: existing.size }, usedFiles: drop.usedFiles, maxFiles: drop.maxFiles });
+    if (existing?.storageKey === body.key && existing.poolId === target.poolId) {
+      return dropUploadResponse(c, drop, existing, drop.usedFiles);
+    }
     let head;
     try {
       head = await target.driver.head(body.key);
@@ -384,11 +393,6 @@ export function registerDrops(app) {
     if (Number(head.size) !== n) {
       try { await target.driver.delete(body.key); } catch {}
       return c.json({ ok: false, error: '文件大小和申报的不一致，已取消登记' }, 400);
-    }
-    const inc = await deps.meta.incrementDropLinkFiles(drop.token);
-    if (inc === 0) {
-      try { await target.driver.delete(body.key); } catch {}
-      return c.json({ ok: false, error: '该文件收集箱份数已满' }, 410);
     }
     let folderId = drop.folderId || null;
     if (folderId && !(await deps.meta.getFolder(folderId))) folderId = null;
@@ -404,20 +408,24 @@ export function registerDrops(app) {
       height: parseDim(body.height),
       poolId: target.poolId,
     };
+    let result;
     try {
-      await deps.meta.createFile(item);
+      result = await deps.meta.createFile(item, { dropToken: drop.token });
     } catch (e) {
-      log('drop upload-complete meta save failed:', e && e.message);
-      return c.json({ ok: false, error: '保存失败' }, 500);
+      log('drop presign registration failed:', e && e.message);
+      return c.json({ ok: false, error: '保存失败，请重试' }, 500);
+    }
+    if (!result) {
+      const registered = await deps.meta.getFile(body.id);
+      if (registered?.storageKey === body.key && registered.poolId === target.poolId) {
+        const currentDrop = await deps.meta.getDropLink(drop.token);
+        return dropUploadResponse(c, drop, registered, currentDrop?.usedFiles ?? drop.usedFiles);
+      }
+      return c.json({ ok: false, error: '收集箱已关闭、过期、超出大小限制或份数已满' }, 410);
     }
     log('drop uploaded (presign):', drop.title, filename, (n / 1024 / 1024).toFixed(2) + 'MB');
-    await fireDropNotify(deps, c, drop, item, (drop.usedFiles || 0) + 1);
-    return c.json({
-      ok: true,
-      file: { id: item.id, name: item.name, size: item.size },
-      usedFiles: (drop.usedFiles || 0) + 1,
-      maxFiles: drop.maxFiles || 0,
-    });
+    await fireDropNotify(deps, c, drop, item, result.usedFiles);
+    return dropUploadResponse(c, drop, item, result.usedFiles);
   });
 
   // 4) VPS 本地磁盘直传（Node multipart）
@@ -449,11 +457,6 @@ export function registerDrops(app) {
     const filename = formatDropFilename(file.name, fields.sender || '');
     const ext = extOf(filename);
     const key = keyOf(file.id, filename);
-    const inc = await deps.meta.incrementDropLinkFiles(drop.token);
-    if (inc === 0) {
-      await deps.local.removeTempFile(tmpPath);
-      return c.json({ ok: false, error: '该文件收集箱份数已满' }, 410);
-    }
     try {
       await deps.local.importTempFile(tmpPath, key);
     } catch (e) {
@@ -474,21 +477,23 @@ export function registerDrops(app) {
       height: parseDim(fields.height),
       poolId: null,
     };
+    let result;
     try {
-      await deps.meta.createFile(item);
+      result = await deps.meta.createFile(item, { dropToken: drop.token });
     } catch (e) {
-      log('drop local meta save failed:', e && e.message);
+      log('drop local registration failed:', e && e.message);
+      try {
+        if (!(await deps.meta.getFile(item.id))) await deps.local.delete(key);
+      } catch {}
+      return c.json({ ok: false, error: '保存失败，请重试' }, 500);
+    }
+    if (!result) {
       try { await deps.local.delete(key); } catch {}
-      return c.json({ ok: false, error: '保存失败' }, 500);
+      return c.json({ ok: false, error: '收集箱已关闭、过期、超出大小限制或份数已满' }, 410);
     }
     log('drop uploaded (local):', drop.title, filename, (file.size / 1024 / 1024).toFixed(2) + 'MB');
-    await fireDropNotify(deps, c, drop, item, (drop.usedFiles || 0) + 1);
-    return c.json({
-      ok: true,
-      file: { id: item.id, name: item.name, size: item.size },
-      usedFiles: (drop.usedFiles || 0) + 1,
-      maxFiles: drop.maxFiles || 0,
-    });
+    await fireDropNotify(deps, c, drop, item, result.usedFiles);
+    return dropUploadResponse(c, drop, item, result.usedFiles);
   });
 
   // 5) 分片上传（中转模式 > 20MB 或大文件收集）
@@ -511,7 +516,7 @@ export function registerDrops(app) {
     const total = Number(q.total);
     const name = formatDropFilename(q.name || '', q.sender || '');
     const size = Number(q.size);
-    if (!uploadId || !Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > drop.maxFileSize) {
+    if (!uploadId || !Number.isInteger(index) || index < 0 || total !== Math.ceil(size / chunkSize) || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > drop.maxFileSize) {
       return c.json({ ok: false, error: '参数不对或超出大小限制' }, 400);
     }
     const chunks = [];
@@ -563,6 +568,7 @@ export function registerDrops(app) {
       return c.json({ ok: false, error: '分片信息和首次不一致' }, 400);
     }
     const updated = await deps.meta.writeChunkPart(uploadId, index, buf, targetDriver);
+    if (!updated) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
     return c.json({ ok: true, received: index, done: updated.received.length, total });
   });
 
@@ -570,107 +576,65 @@ export function registerDrops(app) {
     const deps = c.get('deps');
     const token = decodeURIComponent(c.req.param('token'));
     const body = await readJsonBody(c);
-    const check = await verifyDropForUpload(c, deps, token, body.password || '');
+    const check = await verifyDropForUpload(c, deps, token, body.password || '', { allowFull: true });
     if (!check.ok) {
       return c.json({ ok: false, error: check.error, ...(check.needPassword ? { needPassword: true } : {}) }, check.status);
     }
     const { drop } = check;
     const rawUploadId = String(body.uploadId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
     const cleanId = rawUploadId ? `drop_${drop.token}_${rawUploadId}`.slice(0, 64) : '';
-    const meta = cleanId ? await deps.meta.getChunkUpload(cleanId) : null;
-    if (!meta) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
-    for (let i = 0; i < meta.total; i++) {
-      if (!meta.received.some((r) => r.partNumber === i) || !(await deps.meta.chunkPartExists(cleanId, i))) {
-        return c.json({ ok: false, error: `还缺第 ${i + 1} 片` }, 400);
+    const task = cleanId ? await deps.meta.touchChunkUpload(cleanId) : null;
+    if (!task) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
+    const completed = async () => {
+      const file = await deps.meta.getFile(task.fileId);
+      if (!file || file.deletedAt || file.storageKey !== task.storageKey) {
+        return c.json({ ok: false, error: '已登记的文件不存在' }, 404);
       }
-    }
-    const inc = await deps.meta.incrementDropLinkFiles(drop.token);
-    if (inc === 0) return c.json({ ok: false, error: '该文件收集箱份数已满' }, 410);
-
-    const id = newId();
-    const ext = extOf(meta.name);
-    const finalKey = keyOf(id, meta.name);
-    const mime = MIME[ext] || 'application/octet-stream';
-    const tmpPath = deps.local.tempFilePath(`.tmp-drop-${id}`);
-    let poolDriver = null;
-    if (meta.poolId) {
-      const resolved = await resolveUploadTarget(deps, meta.poolId, 'r2');
-      if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
-      poolDriver = resolved.driver;
-    }
+      const currentDrop = await deps.meta.getDropLink(drop.token);
+      return dropUploadResponse(c, drop, file, currentDrop?.usedFiles ?? drop.usedFiles);
+    };
+    if (task.completedAt) return completed();
+    if (dropFull(drop)) return c.json({ ok: false, error: '该文件收集箱份数已满' }, 410);
+    const missing = firstMissingPart(task);
+    if (missing !== -1) return c.json({ ok: false, error: `还缺第 ${missing + 1} 片` }, 400);
+    const target = await resolveUploadTarget(deps, task.poolId, 'r2');
+    if (!target.ok) return c.json({ ok: false, error: target.error }, target.status || 400);
+    if (!task.r2UploadId || !task.storageKey) return c.json({ ok: false, error: '上传任务未初始化' }, 400);
     try {
-      if (meta.r2UploadId) {
-        const drv = poolDriver || deps.r2;
-        const assembled = await deps.meta.assembleChunks(cleanId, tmpPath, drv);
-        if (assembled !== meta.size) throw new Error('assembled size mismatch');
-        await drv.rename(meta.storageKey, finalKey);
-      } else if (poolDriver) {
-        if (meta.total === 1) {
-          const part0 = await deps.meta.readChunkPart(cleanId, 0);
-          if (!part0 || part0.length !== meta.size) throw new Error('assembled size mismatch');
-          await poolDriver.put(finalKey, part0, mime);
-        } else {
-          const mpuId = await poolDriver.createMultipartUpload(finalKey, mime);
-          const parts = [];
-          try {
-            let totalBytes = 0;
-            for (let i = 0; i < meta.total; i++) {
-              const partBuf = await deps.meta.readChunkPart(cleanId, i);
-              if (!partBuf) throw new Error(`missing chunk ${i}`);
-              totalBytes += partBuf.length;
-              const { etag } = await poolDriver.uploadPart(mpuId, finalKey, i + 1, partBuf);
-              parts.push({ partNumber: i + 1, etag });
-            }
-            if (totalBytes !== meta.size) throw new Error('assembled size mismatch');
-            await poolDriver.completeMultipartUpload(mpuId, finalKey, parts);
-          } catch (err) {
-            try { await poolDriver.abortMultipartUpload(mpuId, finalKey); } catch {}
-            throw err;
-          }
-        }
-      } else {
-        const assembled = await deps.meta.assembleChunks(cleanId, tmpPath);
-        if (assembled !== meta.size) throw new Error('assembled size mismatch');
-        if (meta.storage === 'r2') {
-          await deps.r2.putFile(finalKey, tmpPath, mime);
-          await deps.local.removeTempFile(tmpPath);
-        } else {
-          await deps.local.importTempFile(tmpPath, finalKey);
-        }
-      }
+      if (await deps.meta.assembleChunks(task, target.driver) !== task.size) throw new Error('assembled size mismatch');
     } catch (e) {
       log('drop chunk assemble failed:', e && e.message);
-      await deps.local.removeTempFile(tmpPath);
-      return c.json({ ok: false, error: '合并失败：' + (e && e.message) }, 500);
+      return c.json({ ok: false, error: '合并失败，请重试' }, 500);
     }
-    try { await deps.meta.deleteChunkUpload(cleanId, poolDriver || deps.r2); } catch {}
-    let folderId = drop.folderId || null;
-    if (folderId && !(await deps.meta.getFolder(folderId))) folderId = null;
+
+    const ext = extOf(task.name);
+    const folderId = drop.folderId && await deps.meta.getFolder(drop.folderId) ? drop.folderId : null;
     const { uploadIp, uploadGeo } = clientMeta(c, deps);
     const item = {
-      id, name: meta.name, size: meta.size, ext, kind: kindOf(ext),
-      visibility: drop.visibility, storage: meta.storage, storageKey: finalKey, folderId,
+      id: task.fileId, name: task.name, size: task.size, ext, kind: kindOf(ext),
+      visibility: drop.visibility, storage: task.storage, storageKey: task.storageKey, folderId,
       expiresAt: null,
       uploadedAt: new Date().toISOString(),
       downloads: 0,
       uploadIp, uploadGeo,
       width: parseDim(body.width),
       height: parseDim(body.height),
-      poolId: meta.poolId || null,
+      poolId: task.poolId,
     };
+    let result;
     try {
-      await deps.meta.createFile(item);
+      result = await deps.meta.createFile(item, { dropToken: drop.token, uploadId: cleanId });
     } catch (e) {
       log('drop chunk meta save failed:', e && e.message);
-      return c.json({ ok: false, error: '保存失败' }, 500);
+      return c.json({ ok: false, error: '保存失败，请重试' }, 500);
     }
-    log('drop uploaded (chunked):', drop.title, meta.name, (meta.size / 1024 / 1024).toFixed(2) + 'MB');
-    await fireDropNotify(deps, c, drop, item, (drop.usedFiles || 0) + 1);
-    return c.json({
-      ok: true,
-      file: { id: item.id, name: item.name, size: item.size },
-      usedFiles: (drop.usedFiles || 0) + 1,
-      maxFiles: drop.maxFiles || 0,
-    });
+    if (!result) {
+      const currentTask = await deps.meta.getChunkUpload(cleanId);
+      if (currentTask?.completedAt) return completed();
+      return c.json({ ok: false, error: '收集箱已关闭、过期、超出大小限制或份数已满' }, 410);
+    }
+    log('drop uploaded (chunked):', drop.title, task.name, (task.size / 1024 / 1024).toFixed(2) + 'MB');
+    await fireDropNotify(deps, c, drop, item, result.usedFiles);
+    return dropUploadResponse(c, drop, item, result.usedFiles);
   });
 }

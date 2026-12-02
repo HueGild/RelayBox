@@ -5,7 +5,7 @@
 import { readJsonBody } from '../lib/util.js';
 import { recordAudit } from '../lib/audit.js';
 import { verifyPassword } from '../lib/crypto.js';
-import { getAuthContext, newSession, isBlocked, recordPasswordResult, setSessionCookie, clearSessionCookie, sessionTokenOf, clientIp } from '../lib/auth.js';
+import { getAuthContext, hasAdminPassword, newSession, isBlocked, recordPasswordResult, setSessionCookie, clearSessionCookie, sessionTokenOf, clientIp } from '../lib/auth.js';
 
 function publicUserInfo(user, usedBytes = 0, rootFolderName = '') {
   return {
@@ -39,6 +39,7 @@ export function registerAuth(app) {
 
     // Main admin login (username omitted / empty / 'admin')
     if (!rawUsername || rawUsername === 'admin') {
+      if (!hasAdminPassword(deps)) return c.json({ ok: false, error: '管理员密码尚未配置' }, 503);
       if (password !== deps.config.uploadPassword) {
         await recordPasswordResult(deps, ip, false, c, '管理员登录');
         return c.json({ ok: false, error: '账号或密码不对' }, 401);

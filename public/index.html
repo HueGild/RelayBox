@@ -4541,6 +4541,28 @@ async function maybeUploadThumb(fileObj, file) {
 let CHUNK_UPLOAD_THRESHOLD = 32 * 1024 * 1024;
 let CHUNK_SIZE = 5 * 1024 * 1024;
 const CHUNK_RETRIES = 3;
+async function completeChunkUpload(url, body) {
+ let error;
+ for (let attempt = 1; attempt <= CHUNK_RETRIES; attempt++) {
+  let response;
+  try {
+   response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+   });
+   const data = await response.json();
+   if (response.ok && data.ok) return data;
+   error = new Error(data.error || ('HTTP ' + response.status));
+  } catch (cause) {
+   error = cause;
+  }
+  if (response && response.status >= 400 && response.status < 500) throw error;
+  if (attempt < CHUNK_RETRIES) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+ }
+ throw error;
+}
+
 async function uploadChunked(job, idx, total, targetFolderId, pw) {
  const f = job.file;
  const totalChunks = Math.ceil(f.size / CHUNK_SIZE);
@@ -4642,12 +4664,10 @@ async function uploadChunked(job, idx, total, targetFolderId, pw) {
  }
  setMsg(`正在合并 ${idx}/${total}：${f.name}…`, '');
  try {
- const r = await fetch('/api/upload/chunk-complete', {
- method: 'POST', headers: { 'Content-Type': 'application/json' },
- body: JSON.stringify({ uploadId, password: pw || undefined, ...(job.dims && job.dims.width ? { width: job.dims.width, height: job.dims.height } : {}) }),
+ const d = await completeChunkUpload('/api/upload/chunk-complete', {
+  uploadId, password: pw || undefined,
+  ...(job.dims && job.dims.width ? { width: job.dims.width, height: job.dims.height } : {}),
  });
- const d = await r.json();
- if (!d.ok) { job.status = 'error'; setMsg(`第 ${idx} 个合并失败：` + (d.error || ('HTTP ' + r.status)), 'err'); return; }
  localStorage.removeItem(resumeKey);
  job.pct = 100; job.status = 'done';
  setMsg(`第 ${idx}/${total} 个上传完成：${f.name}${compressNote(job)}`, 'ok');
@@ -6244,12 +6264,10 @@ async function uploadDropSingleFile(file, sender, onPct) {
    if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status));
    onPct(Math.round(((i + 1) / totalChunks) * 95));
   }
-  const rc = await fetch(`/api/drop/${encodeURIComponent(dropPageToken)}/chunk-complete`, {
-   method: 'POST', headers: { 'Content-Type': 'application/json' },
-   body: JSON.stringify({ uploadId, password: dropPagePassword || undefined, ...(dims.width ? { width: dims.width, height: dims.height } : {}) }),
+  const dc = await completeChunkUpload(`/api/drop/${encodeURIComponent(dropPageToken)}/chunk-complete`, {
+   uploadId, password: dropPagePassword || undefined,
+   ...(dims.width ? { width: dims.width, height: dims.height } : {}),
   });
-  const dc = await rc.json().catch(() => ({}));
-  if (!rc.ok || !dc.ok) throw new Error(dc.error || ('HTTP ' + rc.status));
   onPct(100);
   return dc;
  }
@@ -7362,14 +7380,32 @@ async function emptyTrashAll() {
  const btn = $('trashEmptyBtn');
  if (btn) btn.disabled = true;
  try {
-  const r = await fetch('/api/trash/empty', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) { showToast(d.error || '清空失败', 'err'); return; }
-  showToast(`已清空 ${d.purged || 0} 个文件，释放 ${fmtSize(d.freedBytes || 0)}`, 'ok');
+  const ids = trashItems.map(file => file.id);
+  const batchSize = 10;
+  let purged = 0;
+  let freedBytes = 0;
+  let failed = 0;
+  for (let offset = 0; offset < ids.length; offset += batchSize) {
+   const batch = ids.slice(offset, offset + batchSize);
+   try {
+    const response = await fetch('/api/trash/empty', {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({ ids: batch }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error);
+    purged += result.purged || 0;
+    freedBytes += result.freedBytes || 0;
+    failed += result.failed || 0;
+   } catch {
+    failed += batch.length;
+   }
+  }
+  const summary = `已确认删除 ${purged} 个文件，释放 ${fmtSize(freedBytes)}`;
+  showToast(failed ? `${summary}，${failed} 个未确认删除，请刷新后重试` : summary, failed ? 'err' : 'ok');
   await loadTrashList();
   loadList();
- } catch {
-  showToast('操作失败：网络错误', 'err');
  } finally {
   if (btn) btn.disabled = false;
  }

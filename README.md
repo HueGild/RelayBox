@@ -42,7 +42,7 @@
 
 ### 1. 多存储池与双传输模式
 - **零门槛内置 R2 中转模式**：开箱即用，无需配置任何 S3 API 密钥或桶 CORS，校园网/弱网环境也能稳定上传与外链访问。
-- **大文件预签名直传模式**：支持单文件最高 **5 GB**（可通过 `MAX_UPLOAD_SIZE` 调整）分片直传与断点续传，流量不经过 Worker。
+- **直传与分片续传**：预签名模式下，默认不超过 100 MiB 的文件可由浏览器直传存储桶。超过分片阈值的文件经 Worker 分片中转并支持续传，默认单文件上限为 5 GiB，可通过 `MAX_UPLOAD_SIZE` 调整。
 - **动态外部 S3 / R2 存储池**：后台网页随时挂载任意外部 Cloudflare R2、Backblaze B2、MinIO 等 S3 兼容桶（密钥 AES-GCM 加密存库），支持配置自定义 `publicDomain` 公开域名 302 预览直出，以及单文件/整池流式跨池迁移。
 
 ### 2. 子账号与临时测试号（v3.8.0）
@@ -79,12 +79,10 @@
 ### 部署步骤
 1. 点击上方 **Deploy to Cloudflare** 按钮，授权克隆本仓库到你的 GitHub 账号。
 2. Cloudflare 会自动为你创建全新的 **D1 数据库** 与 **R2 存储桶**，自动回填 `database_id`，执行 `migrations/` 下的建表迁移并部署上线。
-3. 部署完成后，进入 Cloudflare 控制台：**Workers & Pages → 你的 Worker → Settings → Variables and Secrets**，新增一条加密变量（Secret）：
-   - 名称：`UPLOAD_PASSWORD`
-   - 值：你自定义的管理员登录密码
-4. 保存后访问你的 Worker 域名（或绑定自定义域名），点击右上角登录（管理员账号留空，直接输密码）即可开始使用！
+3. 在部署表单填写 `UPLOAD_PASSWORD` Secret，设置管理员密码。如果界面没有显示输入项，在 Worker 的 **Settings → Variables and Secrets** 添加该 Secret。管理员登录和密码授权在 Secret 配置前会保持关闭。
+4. 打开 Worker 域名，点击右上角登录。主管理员的账号留空，填写刚设定的密码。
 
-> **提示**：仅配置 `UPLOAD_PASSWORD` 后，内置 R2 的**中转模式**即可 100% 正常工作；如需开启百 MB~GB 级大文件**预签名直传模式**，再按下方环境变量表补填 `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ACCOUNT_ID` 并配置桶 CORS 暴露 `ETag` 头即可。
+> 仅配置 `UPLOAD_PASSWORD` 即可使用内置 R2 中转。启用单请求预签名直传时，另需配置 R2 的三个 S3 Secret，并在存储桶 CORS 允许站点来源执行 `PUT`。
 
 ---
 
@@ -173,7 +171,9 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 │   ├── 0003_perf_indexes.sql     # 高频查询复合索引
 │   ├── 0004_v360_features.sql    # 文件置顶/备注与安全审计日志
 │   ├── 0005_github_releases.sql  # GitHub Release 自动追更订阅表
-│   └── 0006_sub_accounts.sql     # 子账号与临时测试号（users/sessions/files）
+│   ├── 0006_sub_accounts.sql     # 子账号与临时测试号
+│   ├── 0007_token_enc.sql        # API Token 密文
+│   └── 0008_chunk_completion.sql # 分片上传登记与清理状态
 ├── public/
 │   ├── index.html                # 单文件 SPA + PWA 前端
 │   ├── jszip.min.js              # 浏览器端打包下载依赖
@@ -186,7 +186,7 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 │   ├── adapters/
 │   │   └── cf/                   # Cloudflare D1MetaStore + R2 Storage 适配层
 │   ├── entry-worker.js           # Workers 入口（fetch + scheduled 定时任务）
-│   └── schema.sql                # 完整 D1 表结构基线（已含 0001–0006 全部变更）
+│   └── schema.sql                # 完整 D1 表结构基线（已含全部生产迁移）
 ├── wrangler.toml                 # Cloudflare Workers / D1 / R2 / Cron 配置
 └── package.json                  # 依赖与部署/测试脚本
 ```
@@ -197,8 +197,8 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 
 1. **自定义壁纸 / Logo 填入链接后显示裂图？**
    - 壁纸与头像必须填写**公开图片直链**（如 `/f/<文件ID>` 或外部图片直链），不能填 `/s/...` 分享页链接（`/s/` 返回的是 HTML 网页而非图片）；最省事的方式是直接点输入框右侧的 **「上传」** 按钮。
-2. **开启预签名直传大文件失败或提示 CORS 错误？**
-   - 请在对应 R2 桶的 **Settings → CORS Policy** 中允许你站点的域名执行 `PUT`、`GET`、`HEAD`，并在 `ExposeHeaders` 中暴露 `ETag`（浏览器分片合并必需）。
+2. **启用预签名直传时提示 CORS 错误？**
+   - 在 R2 桶的 **Settings → CORS Policy** 允许站点来源执行 `PUT`。如果使用预签名下载，按需允许 `GET` 和 `HEAD`。
 3. **如何为外部 R2 / S3 桶配置自定义域名直出？**
    - 在后台 **存储池管理 → 编辑** 中填入「公开访问域名」（如 `https://cdn.example.com`）。公开图片/视频在线预览将自动 302 跳转直出（零 Worker 流量），私密文件、强制下载（`?download=1`）与限次分享仍严格走鉴权链路。
 4. **国内访问 `*.workers.dev` 不稳定？**
@@ -208,8 +208,10 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 
 ## 测试与开发
 
+使用 Node.js 22.13 或以上版本。GitHub Actions 使用 Node.js 24 运行测试。
+
 ```sh
-# 运行全量 D1 回归测试（101 项用例，基于 Node 内置 node:sqlite，零外部依赖）
+npm ci
 npm test
 ```
 

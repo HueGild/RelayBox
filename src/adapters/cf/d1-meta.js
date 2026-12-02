@@ -2,9 +2,8 @@
 // Implements the MetaStore contract on D1 (SQLite) + the chunk-part bytes
 // via the R2 multipart API (through the injected R2Storage).
 
-import { FAIL_WINDOW_MS, FAIL_LIMIT, CHUNK_SIZE, MIME, extOf, parseDim } from '../../core/lib/util.js';
+import { FAIL_WINDOW_MS, FAIL_LIMIT, CHUNK_SIZE, MIME, extOf, parseDim, newId, keyOf } from '../../core/lib/util.js';
 
-const CHUNK_TMP_PREFIX = 'chunks/';
 const BATCH_SIZE_DUP_NAMES = 40;
 const BATCH_SIZE_IDS = 50;
 const MIN_MS_TIMESTAMP = 1_000_000_000_000; // 2001-09-09 in ms; guards against seconds vs ms
@@ -103,6 +102,8 @@ export class D1MetaStore {
       visibility: r.visibility === 'private' ? 'private' : 'public',
       expiresHours: typeof r.expires_hours === 'number' ? r.expires_hours : 0,
       createdAt: r.created_at,
+      fileId: r.file_id || null,
+      completedAt: r.completed_at || null,
       chunkSize: CHUNK_SIZE,
       poolId: (typeof r.pool_id === 'string' && r.pool_id) ? r.pool_id : null,
     };
@@ -566,7 +567,7 @@ export class D1MetaStore {
     return (results || []).map((r) => this._rowToFile(r));
   }
 
-  async createFile(file) {
+  async createFile(file, { dropToken, uploadId } = {}) {
     const item = this._rowToFile({
       id: file.id, name: file.name, size: file.size, ext: file.ext || '',
       kind: file.kind || 'file', storage: file.storage, storage_key: file.storageKey,
@@ -583,14 +584,49 @@ export class D1MetaStore {
       note: typeof file.note === 'string' ? file.note.slice(0, 200) : '',
       owner_id: (typeof file.ownerId === 'string' && file.ownerId) ? file.ownerId : null,
     });
-    await this.db.prepare(
-      'INSERT INTO files (id, name, size, ext, kind, storage, storage_key, folder_id, visibility, expires_at, downloads, uploaded_at, upload_ip, upload_geo, width, height, pool_id, deleted_at, pinned, note, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    const checks = [];
+    const checkParams = [];
+    const now = Date.now();
+    if (dropToken) {
+      checks.push('EXISTS (SELECT 1 FROM drop_links WHERE token = ? AND (expires_at IS NULL OR expires_at > ?) AND (max_files = 0 OR used_files < max_files) AND max_file_size >= ?)');
+      checkParams.push(dropToken, now, item.size);
+    }
+    if (uploadId) {
+      checks.push('EXISTS (SELECT 1 FROM chunk_uploads WHERE upload_id = ? AND file_id = ? AND completed_at IS NULL AND touched_at >= 0)');
+      checkParams.push(uploadId, item.id);
+    }
+    const values = '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+    const source = checks.length
+      ? `SELECT ${values} WHERE ${checks.join(' AND ')} ON CONFLICT(id) DO NOTHING`
+      : `VALUES (${values})`;
+    const insert = this.db.prepare(
+      `INSERT INTO files (id, name, size, ext, kind, storage, storage_key, folder_id, visibility, expires_at, downloads, uploaded_at, upload_ip, upload_geo, width, height, pool_id, deleted_at, pinned, note, owner_id) ${source}`,
     ).bind(
       item.id, item.name, item.size, item.ext, item.kind, item.storage, item.storageKey,
       item.folderId, item.visibility, isoToMs(item.expiresAt), item.downloads, isoToMs(item.uploadedAt),
       item.uploadIp, item.uploadGeo, item.width, item.height, item.poolId, isoToMs(item.deletedAt), item.pinned ? 1 : 0, item.note || '', item.ownerId,
-    ).run();
-    return item;
+      ...checkParams,
+    );
+    if (!checks.length) {
+      await insert.run();
+      return item;
+    }
+
+    // D1 batch is transactional. changes() observes the immediately preceding INSERT.
+    const statements = [insert];
+    if (dropToken) {
+      statements.push(this.db.prepare(
+        'UPDATE drop_links SET used_files = used_files + 1 WHERE token = ? AND changes() = 1 RETURNING used_files',
+      ).bind(dropToken));
+    }
+    if (uploadId) {
+      statements.push(this.db.prepare(
+        'UPDATE chunk_uploads SET completed_at = ?, touched_at = ? WHERE upload_id = ? AND file_id = ? AND changes() = 1',
+      ).bind(now, now, uploadId, item.id));
+    }
+    const [inserted, dropUpdate] = await this.db.batch(statements);
+    if (!inserted.meta.changes) return null;
+    return { file: item, usedFiles: dropToken ? dropUpdate.results[0].used_files : undefined };
   }
 
   async updateFile(id, patch) {
@@ -717,6 +753,14 @@ export class D1MetaStore {
   async deleteFile(id) {
     const out = await this.db.prepare('DELETE FROM files WHERE id = ?').bind(id).run();
     return (out.meta && out.meta.changes > 0) || false;
+  }
+
+  async deleteFileAndShares(id) {
+    const [deleted] = await this.db.batch([
+      this.db.prepare('DELETE FROM files WHERE id = ?').bind(id),
+      this.db.prepare('DELETE FROM shares WHERE file_id = ?').bind(id),
+    ]);
+    return deleted.meta.changes > 0;
   }
 
   async incrementDownloads(id) {
@@ -1117,13 +1161,6 @@ export class D1MetaStore {
     const out = await this.db.prepare('DELETE FROM drop_links WHERE expires_at IS NOT NULL AND expires_at <= ?').bind(now).run();
     return (out.meta && typeof out.meta.changes === 'number') ? out.meta.changes : 0;
   }
-  async incrementDropLinkFiles(token) {
-    const out = await this.db.prepare(
-      'UPDATE drop_links SET used_files = used_files + 1 WHERE token = ? AND (max_files = 0 OR used_files < max_files)',
-    ).bind(String(token)).run();
-    return (out.meta && typeof out.meta.changes === 'number') ? out.meta.changes : 0;
-  }
-
   // ---- login brute-force ----
   async recordFailure(ip, at) {
     await this.db.prepare('INSERT INTO login_attempts (ip, at) VALUES (?, ?)').bind(ip, at || Date.now()).run();
@@ -1167,88 +1204,79 @@ export class D1MetaStore {
     ).run();
   }
 
-  async updateChunkUpload(uploadId, patch) {
-    const cur = await this.getChunkUpload(uploadId);
-    if (!cur) return;
-    const next = { ...cur, ...patch };
-    await this.db.prepare(
-      'UPDATE chunk_uploads SET r2_upload_id = ?, storage_key = ?, received = ?, storage = ?, folder_id = ?, visibility = ?, expires_hours = ?, pool_id = ? WHERE upload_id = ?',
-    ).bind(
-      next.r2UploadId || null, next.storageKey || null, JSON.stringify(next.received || []),
-      next.storage || 'r2', next.folderId || null, next.visibility || 'public',
-      next.expiresHours || 0, next.poolId || null, uploadId,
-    ).run();
+  async touchChunkUpload(uploadId) {
+    const row = await this.db.prepare(
+      'UPDATE chunk_uploads SET file_id = COALESCE(file_id, ?), touched_at = ? WHERE upload_id = ? AND COALESCE(touched_at, 0) >= 0 RETURNING *',
+    ).bind(newId(), Date.now(), uploadId).first();
+    return this._rowToChunk(row);
   }
 
-  async deleteChunkUpload(uploadId, storageOverride) {
-    const meta = await this.getChunkUpload(uploadId);
-    const drv = storageOverride || this.r2;
-    if (meta && meta.r2UploadId && drv) {
-      try {
-        await drv.abortMultipartUpload(meta.r2UploadId, meta.storageKey || (CHUNK_TMP_PREFIX + uploadId));
-      } catch { /* already gone is fine */ }
-    }
-    await this.db.prepare('DELETE FROM chunk_uploads WHERE upload_id = ?').bind(uploadId).run();
+  async claimStaleChunkUpload(uploadId, cutoff, retryBefore) {
+    const row = await this.db.prepare(
+      'UPDATE chunk_uploads SET touched_at = ? WHERE upload_id = ? AND (COALESCE(touched_at, created_at) BETWEEN 0 AND ? OR touched_at BETWEEN ? AND -1) RETURNING *',
+    ).bind(-Date.now(), uploadId, cutoff, -retryBefore).first();
+    return this._rowToChunk(row);
   }
 
-  async listStaleChunkUploads(before) {
-    const beforeMs = (typeof before === 'number' && Number.isFinite(before)) ? before : Date.now();
-    if (beforeMs < MIN_MS_TIMESTAMP || beforeMs > Date.now() + 86400000) {
-      throw new Error(`listStaleChunkUploads: invalid ms timestamp (${beforeMs})`);
+  async deleteChunkUpload(uploadId) {
+    await this.db.prepare('DELETE FROM chunk_uploads WHERE upload_id = ? AND touched_at < 0').bind(uploadId).run();
+  }
+
+  async listStaleChunkUploads(before, retryBefore) {
+    if (!Number.isFinite(before) || before < MIN_MS_TIMESTAMP || before > Date.now() + 86400000) {
+      throw new Error(`listStaleChunkUploads: invalid ms timestamp (${before})`);
     }
     const { results } = await this.db.prepare(
-      'SELECT * FROM chunk_uploads WHERE created_at < ?',
-    ).bind(beforeMs).all();
-    return (results || []).map((r) => this._rowToChunk(r));
+      'SELECT upload_id FROM chunk_uploads WHERE (COALESCE(touched_at, created_at) BETWEEN 0 AND ? OR touched_at BETWEEN ? AND -1) ORDER BY ABS(COALESCE(touched_at, created_at)) LIMIT 10',
+    ).bind(before, -retryBefore).all();
+    return (results || []).map((row) => row.upload_id);
   }
 
   async writeChunkPart(uploadId, index, buf, storageOverride) {
     const drv = storageOverride || this.r2;
     if (!drv) throw new Error('R2 storage is required for chunk uploads on CF');
-    let meta = await this.getChunkUpload(uploadId);
-    if (!meta) return null;
-    const partNumber = index + 1;
+    let meta = await this.touchChunkUpload(uploadId);
+    if (!meta || meta.completedAt) return meta;
     if (!meta.r2UploadId) {
-      const tmpKey = CHUNK_TMP_PREFIX + uploadId;
+      const key = keyOf(meta.fileId, meta.name);
       const contentType = MIME[extOf(meta.name)] || 'application/octet-stream';
-      const r2UploadId = await drv.createMultipartUpload(tmpKey, contentType);
-      meta.r2UploadId = r2UploadId;
-      meta.storageKey = tmpKey;
-      await this.updateChunkUpload(uploadId, { r2UploadId, storageKey: tmpKey });
+      const multipartId = await drv.createMultipartUpload(key, contentType);
+      const row = await this.db.prepare(
+        'UPDATE chunk_uploads SET r2_upload_id = ?, storage_key = ? WHERE upload_id = ? AND r2_upload_id IS NULL AND touched_at >= 0 RETURNING *',
+      ).bind(multipartId, key, uploadId).first();
+      if (!row) await drv.abortMultipartUpload(multipartId, key);
+      meta = row ? this._rowToChunk(row) : await this.getChunkUpload(uploadId);
+      if (!meta || meta.completedAt) return meta;
     }
-    const { etag } = await drv.uploadPart(meta.r2UploadId, meta.storageKey, partNumber, buf);
-    if (!meta.received.some((r) => r.partNumber === index)) {
-      meta.received.push({ partNumber: index, etag });
-      meta.received.sort((a, b) => a.partNumber - b.partNumber);
-    } else {
-      const cur = meta.received.find((r) => r.partNumber === index);
-      if (cur) cur.etag = etag;
+    const { etag } = await drv.uploadPart(meta.r2UploadId, meta.storageKey, index + 1, buf);
+    // Keep parts written by other requests. Older rows can contain bare numeric indices.
+    const row = await this.db.prepare(
+      `UPDATE chunk_uploads
+        SET received = json_insert(
+          (SELECT json_group_array(json(value)) FROM json_each(chunk_uploads.received)
+           WHERE CASE WHEN type = 'integer' THEN value ELSE json_extract(value, '$.partNumber') END != ?),
+          '$[#]', json(?)
+        ), touched_at = ?
+        WHERE upload_id = ? AND completed_at IS NULL AND touched_at >= 0 RETURNING *`,
+    ).bind(index, JSON.stringify({ partNumber: index, etag }), Date.now(), uploadId).first();
+    return this._rowToChunk(row);
+  }
+
+  async assembleChunks(meta, drv) {
+    // Completing twice can fail at the object store if the first call already succeeded.
+    const existing = await drv.head(meta.storageKey);
+    if (existing) return existing.size;
+    const parts = meta.received.map((part) => ({ partNumber: part.partNumber + 1, etag: part.etag }));
+    try {
+      await drv.completeMultipartUpload(meta.r2UploadId, meta.storageKey, parts);
+    } catch (error) {
+      const completed = await drv.head(meta.storageKey);
+      if (completed) return completed.size;
+      throw error;
     }
-    await this.updateChunkUpload(uploadId, { received: meta.received });
-    return meta;
-  }
-
-  async readChunkPart() {
-    return null;
-  }
-
-  async chunkPartExists(uploadId, index) {
-    const meta = await this.getChunkUpload(uploadId);
-    return !!meta && meta.received.some((r) => r.partNumber === index);
-  }
-
-  async assembleChunks(uploadId, _tmpPath, storageOverride) {
-    const drv = storageOverride || this.r2;
-    if (!drv) throw new Error('R2 storage is required for chunk uploads on CF');
-    const meta = await this.getChunkUpload(uploadId);
-    if (!meta || !meta.r2UploadId) throw new Error('chunk meta missing');
-    const parts = meta.received
-      .map((p) => ({ partNumber: p.partNumber + 1, etag: p.etag }))
-      .sort((a, b) => a.partNumber - b.partNumber);
-    await drv.completeMultipartUpload(meta.r2UploadId, meta.storageKey, parts);
-    const head = await drv.head(meta.storageKey);
-    if (!head) throw new Error('assembled object missing after complete');
-    return head.size;
+    const completed = await drv.head(meta.storageKey);
+    if (!completed) throw new Error('assembled object missing after complete');
+    return completed.size;
   }
 
   // ---- audit logs (v3.6.0) ----

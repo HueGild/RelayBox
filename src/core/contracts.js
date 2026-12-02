@@ -66,7 +66,7 @@
  */
 
 export const MetaStoreMethods = [
-  'getFile', 'listFiles', 'listAllFiles', 'listTrashedFiles', 'searchFiles', 'createFile', 'updateFile', 'deleteFile',
+  'getFile', 'listFiles', 'listAllFiles', 'listTrashedFiles', 'searchFiles', 'createFile', 'updateFile', 'deleteFile', 'deleteFileAndShares',
   'incrementDownloads',
   'listFolders', 'getFolder', 'createFolder', 'updateFolder', 'deleteFolder',
   'getShareByToken', 'getShareByFileId', 'getShareByFolderId', 'getShareByPickupCode',
@@ -76,11 +76,11 @@ export const MetaStoreMethods = [
   'getAnnouncement', 'setAnnouncement',
   'getSetting', 'setSetting',
   'listStoragePools', 'getStoragePool', 'createStoragePool', 'updateStoragePool', 'deleteStoragePool',
-  'listDropLinks', 'getDropLink', 'createDropLink', 'deleteDropLink', 'incrementDropLinkFiles',
+  'listDropLinks', 'getDropLink', 'createDropLink', 'deleteDropLink',
   'recordFailure', 'countFailuresSince', 'clearFailures', 'isBlocked',
-  'getChunkUpload', 'createChunkUpload', 'updateChunkUpload', 'deleteChunkUpload',
+  'getChunkUpload', 'createChunkUpload', 'touchChunkUpload', 'claimStaleChunkUpload', 'deleteChunkUpload',
   'listStaleChunkUploads',
-  'writeChunkPart', 'readChunkPart', 'chunkPartExists', 'assembleChunks',
+  'writeChunkPart', 'assembleChunks',
 ];
 
 export const StorageStoreMethods = [

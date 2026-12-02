@@ -251,11 +251,10 @@ export class S3PoolStorage {
   }
 
   async abortMultipartUpload(uploadId, key) {
-    try {
-      const client = this._client();
-      const url = `${this._objectUrl(key)}?uploadId=${encodeURIComponent(uploadId)}`;
-      await client.fetch(url, { method: 'DELETE' });
-    } catch { /* already gone is fine */ }
+    const client = this._client();
+    const url = `${this._objectUrl(key)}?uploadId=${encodeURIComponent(uploadId)}`;
+    const res = await client.fetch(url, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new Error(`S3 multipart abort failed: HTTP ${res.status}`);
   }
 
   async putThumb() { throw new Error('thumbnails are stored by built-in storage'); }

@@ -779,7 +779,9 @@ export function registerFiles(app) {
         purgeAt: res.purgeAt,
       });
     }
-    await purgeFilePermanently(deps, item, c);
+    if (!(await purgeFilePermanently(deps, item, c))) {
+      return c.json({ ok: false, error: '彻底删除失败，请稍后重试' }, 503);
+    }
     if (authCtx.user) {
       await recordAudit(deps, c, 'file_delete', item.name, `${auditUserPrefix(authCtx)}彻底删除`);
     }

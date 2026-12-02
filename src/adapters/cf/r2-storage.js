@@ -250,7 +250,9 @@ export class R2Storage {
     try {
       const mpu = this.binding.resumeMultipartUpload(key, uploadId);
       await mpu.abort();
-    } catch { /* already gone is fine */ }
+    } catch (error) {
+      if (!/\b10024\b|NoSuchUpload|multipart upload does not exist/i.test(error?.message || '')) throw error;
+    }
   }
 
   // ---- thumbnails (R2, `thumbs/` prefix) ----

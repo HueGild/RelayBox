@@ -32,22 +32,18 @@ export function isTrashExpired(item, ttlMs = DEFAULT_TRASH_TTL_MS, now = Date.no
 /** 物理彻底删除一个文件（存储对象 + 缩略图 + 元数据记录 + 关联分享链接）。 */
 export async function purgeFilePermanently(deps, item, c = null) {
   if (!item) return false;
-  const resolved = await resolveStorageForFile(deps, item);
-  if (resolved.ok) {
-    try {
-      await resolved.driver.delete(item.storageKey);
-    } catch (e) {
-      log('storage delete failed:', e && e.message);
-    }
-  } else {
-    log('file removed from meta but storage unavailable:', item.storageKey);
+  try {
+    const resolved = await resolveStorageForFile(deps, item);
+    if (!resolved.ok) throw new Error(resolved.error);
+    await resolved.driver.delete(item.storageKey);
+    await deps.local.deleteThumb(item.id);
+    const deleted = await deps.meta.deleteFileAndShares(item.id);
+    await purgeEdgeCacheForFile(deps, c, item.id);
+    return deleted;
+  } catch (error) {
+    log('permanent delete failed:', item.id, error?.message);
+    return false;
   }
-  try { await deps.local.deleteThumb(item.id); } catch {}
-  await deps.meta.deleteFile(item.id);
-  const share = await deps.meta.getShareByFileId(item.id);
-  if (share) await deps.meta.deleteShare(share.token);
-  await purgeEdgeCacheForFile(deps, c, item.id);
-  return true;
 }
 
 /** 软删除一个文件到回收站（保留存储对象与缩略图，吊销已有分享链接防止外泄）。 */
@@ -235,7 +231,9 @@ export function registerTrash(app) {
     const id = decodeURIComponent(c.req.param('id'));
     const item = await deps.meta.getFile(id);
     if (!item || !item.deletedAt) return c.json({ ok: false, error: '回收站中找不到该文件' }, 404);
-    await purgeFilePermanently(deps, item, c);
+    if (!(await purgeFilePermanently(deps, item, c))) {
+      return c.json({ ok: false, error: '彻底删除失败，请稍后重试' }, 503);
+    }
     await recordAudit(deps, c, 'trash_purge', item.name, `彻底删除 (${item.size || 0} B)`);
     log('purged from trash:', item.name);
     return c.json({ ok: true, purged: 1, freedBytes: item.size || 0 });
@@ -251,14 +249,18 @@ export function registerTrash(app) {
     const targets = filterIds ? trashed.filter((f) => filterIds.has(f.id)) : trashed;
     let purged = 0;
     let freedBytes = 0;
+    const failedIds = [];
     for (const item of targets) {
-      await purgeFilePermanently(deps, item, c);
-      purged++;
-      freedBytes += (item.size || 0);
+      if (await purgeFilePermanently(deps, item, c)) {
+        purged++;
+        freedBytes += item.size || 0;
+      } else {
+        failedIds.push(item.id);
+      }
     }
     if (purged > 0) await recordAudit(deps, c, 'trash_empty', `${purged} 个文件`, `释放 ${freedBytes} B`);
     log('trash emptied:', purged, 'files,', freedBytes + 'B');
-    return c.json({ ok: true, purged, freedBytes });
+    return c.json({ ok: true, purged, freedBytes, failed: failedIds.length, failedIds });
   }
   app.post('/api/trash/empty', handleEmptyTrash);
   app.delete('/api/trash', handleEmptyTrash);

@@ -37,7 +37,11 @@ class MockD1 {
         const r = stmt.run(...params);
         return { success: true, meta: { changes: r.changes, last_row_id: r.lastInsertRowid } };
       },
-      all: async () => ({ results: stmt.all(...params) }),
+      all: async () => {
+        const results = stmt.all(...params);
+        const { changes } = this.db.prepare('SELECT changes() AS changes').get();
+        return { results, meta: { changes } };
+      },
       first: async () => {
         const row = stmt.get(...params);
         return row === undefined ? null : row;
