@@ -153,7 +153,8 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 
 | 变量名 | 类型 | 是否必填 | 默认值 | 说明 |
 | :--- | :--- | :---: | :--- | :--- |
-| `UPLOAD_PASSWORD` | Secret | **必填** | — | 主管理员登录密码，同时用于派生外部存储池密钥的加密密钥 |
+| `UPLOAD_PASSWORD` | Secret | **必填** | — | 主管理员登录密码。未配置独立加密密钥时也用于旧版加密 |
+| `RELAYBOX_DATA_KEY` | Secret | 选填 | — | 独立凭据加密密钥，启用后可按下节迁移并独立轮换管理员密码 |
 | `MAX_UPLOAD_SIZE` | Var | 选填 | `5368709120` (5 GB) | 单文件上传大小上限（字节） |
 | `R2_BUCKET` | Var | 选填 | `relaybox` | 内置 R2 桶名（仅预签名模式需要与实际桶名一致） |
 | `R2_ACCESS_KEY_ID` | Secret | 选填 | — | R2 S3 API Access Key ID（仅开启预签名直传时需要） |
@@ -161,6 +162,18 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 | `R2_ACCOUNT_ID` | Secret | 选填 | — | Cloudflare Account ID（仅开启预签名直传时需要） |
 
 ---
+
+## 管理员密码轮换
+
+先在 Cloudflare 配置独立的 `RELAYBOX_DATA_KEY` Secret。使用密码管理器生成高强度随机值，并单独备份。现有安装请先保留原来的 `UPLOAD_PASSWORD`。如果已经换过管理员密码，可临时将原密码放入 `RELAYBOX_LEGACY_KEY` Secret。
+
+部署新版后，以主管理员身份打开站点。在浏览器开发者工具的控制台执行下方命令，每次最多迁移 12 条旧凭据：
+
+```js
+await fetch('/api/admin/migrate-credentials', { method: 'POST' }).then(r => r.json())
+```
+
+重复执行直到返回 `remaining: false`，且 `failed: 0`。若有失败，检查旧密码或重新保存受影响的凭据。验证存储池、Telegram 等功能后再更新 `UPLOAD_PASSWORD`，并移除临时的 `RELAYBOX_LEGACY_KEY`。升级需要先应用 D1 迁移 `0009_file_integrity.sql`，现有 `npm run deploy` 会先应用迁移再发布。
 
 ## 项目结构
 
@@ -173,7 +186,8 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 │   ├── 0005_github_releases.sql  # GitHub Release 自动追更订阅表
 │   ├── 0006_sub_accounts.sql     # 子账号与临时测试号
 │   ├── 0007_token_enc.sql        # API Token 密文
-│   └── 0008_chunk_completion.sql # 分片上传登记与清理状态
+│   ├── 0008_chunk_completion.sql # 分片上传登记与清理状态
+│   └── 0009_file_integrity.sql   # 续传账号归属、防止清理与还原冲突
 ├── public/
 │   ├── index.html                # 单文件 SPA + PWA 前端
 │   ├── jszip.min.js              # 浏览器端打包下载依赖

@@ -123,7 +123,7 @@ export async function saveMediaParserConfig(deps, body) {
     next.apiKeyPreview = '';
   } else if (typeof body.apiKey === 'string' && body.apiKey.trim()) {
     const plain = body.apiKey.trim();
-    next.apiKeyEnc = await encryptSecret(plain, deps.config.uploadPassword);
+    next.apiKeyEnc = await encryptSecret(plain, deps.config);
     next.apiKeyPreview = maskAccessKey(plain);
   }
   if (typeof body.tgWebhookEnabled === 'boolean') next.tgWebhookEnabled = body.tgWebhookEnabled;
@@ -292,7 +292,7 @@ export async function parseMediaLink(deps, rawInput, fetchFn = fetch) {
     if (cfg.apiUrl) {
       let apiKey = '';
       if (cfg.apiKeyEnc) {
-        try { apiKey = await decryptSecret(cfg.apiKeyEnc, deps.config.uploadPassword); } catch {}
+        try { apiKey = await decryptSecret(cfg.apiKeyEnc, deps.config); } catch {}
       }
       const headers = { 'Accept': 'application/json', 'User-Agent': 'RelayBox-MediaParser/3.9.0' };
       if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;

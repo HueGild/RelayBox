@@ -64,7 +64,7 @@ export function registerMedia(app) {
       return c.json({ ok: false, error: '请先在「Telegram 推送」中配置 Bot Token' }, 400);
     }
     let botToken;
-    try { botToken = await decryptSecret(tgCfg.botTokenEnc, deps.config.uploadPassword); }
+    try { botToken = await decryptSecret(tgCfg.botTokenEnc, deps.config); }
     catch { return c.json({ ok: false, error: 'Bot Token 解密失败，请重新保存' }, 400); }
 
     // Ensure webhook secret exists and webhook is enabled
@@ -162,7 +162,7 @@ export function registerMedia(app) {
     if (/^\/(?:start|id)(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text)) {
       let tok = '';
       if (tgCfg.botTokenEnc) {
-        try { tok = await decryptSecret(tgCfg.botTokenEnc, deps.config.uploadPassword); } catch {}
+        try { tok = await decryptSecret(tgCfg.botTokenEnc, deps.config); } catch {}
       }
       if (tok) {
         const fetchFn = deps.fetch || fetch;
@@ -191,7 +191,7 @@ export function registerMedia(app) {
 
     let botToken = '';
     if (tgCfg.botTokenEnc) {
-      try { botToken = await decryptSecret(tgCfg.botTokenEnc, deps.config.uploadPassword); } catch {}
+      try { botToken = await decryptSecret(tgCfg.botTokenEnc, deps.config); } catch {}
     }
     const fetchFn = deps.fetch || fetch;
     const origin = new URL(c.req.url).origin;

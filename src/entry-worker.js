@@ -6,7 +6,7 @@
 import { createApp } from './core/app.js';
 import { D1MetaStore } from './adapters/cf/d1-meta.js';
 import { R2Storage } from './adapters/cf/r2-storage.js';
-import { cleanupExpired } from './core/lib/cleanup.js';
+import { cleanupExpired, runScheduledIntegrations } from './core/lib/cleanup.js';
 
 // MAX_UPLOAD_SIZE on CF defaults to 5GB (VPS default is 10GB).
 const CF_MAX_UPLOAD_SIZE = 5 * 1024 * 1024 * 1024;
@@ -30,6 +30,8 @@ function buildDeps(env) {
     r2,
     config: {
       uploadPassword: env.UPLOAD_PASSWORD || '',
+      dataEncryptionKey: env.RELAYBOX_DATA_KEY?.trim() || '',
+      legacyEncryptionKey: env.RELAYBOX_LEGACY_KEY || '',
       maxUploadSize,
       // CF 上传策略：直传模式 100MB 以下预签名直传；中转模式 20MB 以下 Worker 绑定直传；超出均按 20MB 分片。
       chunkUploadThreshold: 100 * 1024 * 1024,
@@ -99,6 +101,10 @@ export default {
 
   async scheduled(event, env, ctx) {
     const deps = buildDeps(env);
-    await cleanupExpired(deps);
+    if (event.cron === '2-57/5 * * * *') {
+      await runScheduledIntegrations(deps);
+    } else {
+      await cleanupExpired(deps);
+    }
   },
 };

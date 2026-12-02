@@ -140,7 +140,7 @@ export async function saveTelegramConfig(deps, patch) {
     next.botTokenPreview = '';
   } else if (typeof patch.botToken === 'string' && patch.botToken.trim()) {
     const plain = patch.botToken.trim().slice(0, 128);
-    next.botTokenEnc = await encryptSecret(plain, deps.config.uploadPassword);
+    next.botTokenEnc = await encryptSecret(plain, deps.config);
     next.botTokenPreview = maskBotToken(plain);
   }
   if (next.enabled && (!next.botTokenEnc || !next.chatId)) {
@@ -179,7 +179,7 @@ export async function sendTelegramMessage(deps, text, override) {
     const hasOverrideToken = override && typeof override.botToken === 'string' && override.botToken.trim();
     const token = hasOverrideToken
       ? override.botToken.trim()
-      : (cfg.botTokenEnc ? await decryptSecret(cfg.botTokenEnc, deps.config.uploadPassword) : '');
+      : (cfg.botTokenEnc ? await decryptSecret(cfg.botTokenEnc, deps.config) : '');
     const chatId = (override && typeof override.chatId === 'string' && override.chatId.trim())
       ? override.chatId.trim()
       : cfg.chatId;

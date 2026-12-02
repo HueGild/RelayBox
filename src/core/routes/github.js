@@ -67,7 +67,7 @@ async function getGithubToken(deps) {
   const enc = await deps.meta.getSetting(SETTING_GITHUB_TOKEN_ENC);
   if (!enc) return '';
   try {
-    return await decryptSecret(enc, deps.config.uploadPassword);
+    return await decryptSecret(enc, deps.config);
   } catch {
     return '';
   }
@@ -495,7 +495,7 @@ export function registerGithub(app) {
     }
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     if (!token || token.length < 10) return c.json({ ok: false, error: '请输入有效的 GitHub Token' }, 400);
-    const enc = await encryptSecret(token, deps.config.uploadPassword);
+    const enc = await encryptSecret(token, deps.config);
     await deps.meta.setSetting(SETTING_GITHUB_TOKEN_ENC, enc);
     await recordAudit(deps, c, 'gh_config', 'GitHub Token', '已加密保存');
     return c.json({ ok: true, hasToken: true });

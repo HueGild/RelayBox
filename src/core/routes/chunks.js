@@ -4,7 +4,7 @@
 import { readJsonBody, kindOf, extOf, safeName, parseDim, parseExpiresHours, expiresAtOf, CHUNK_SIZE, MIN_FREE_BYTES, log } from '../lib/util.js';
 import { getAuthContext, assertFolderInSubtree, checkUserQuota, auditUserPrefix, authOrPassword, authFail, clientMeta } from '../lib/auth.js';
 import { recordAudit } from '../lib/audit.js';
-import { resolveUploadTarget } from './pools.js';
+import { BUILTIN_R2_ID, resolveUploadTarget } from './pools.js';
 
 export function firstMissingPart(meta) {
   const present = new Set(meta.received.filter((part) => part.etag).map((part) => part.partNumber));
@@ -12,6 +12,28 @@ export function firstMissingPart(meta) {
     if (!present.has(index)) return index;
   }
   return -1;
+}
+
+function requestedTarget(input, user) {
+  const poolId = typeof input.poolId === 'string' ? input.poolId.trim() : '';
+  return {
+    folderId: input.folderId || user?.rootFolderId || null,
+    poolId: poolId === BUILTIN_R2_ID ? null : poolId || null,
+    storage: 'r2',
+    visibility: input.visibility === 'public' ? 'public' : 'private',
+    expiresHours: parseExpiresHours(input.expires),
+  };
+}
+
+function matchesTarget(task, input, user) {
+  if (!['folderId', 'poolId', 'storage', 'visibility', 'expires'].some(field => input[field] !== undefined)) return true;
+  const target = requestedTarget(input, user);
+  return Object.keys(target).every(field => target[field] === task[field]);
+}
+
+async function canAccessTask(deps, task, user) {
+  if (task.ownerId && task.ownerId !== (user?.id || 'admin')) return false;
+  return !user || await assertFolderInSubtree(deps, task.folderId, user.rootFolderId);
 }
 
 export function registerChunks(app) {
@@ -37,10 +59,9 @@ export function registerChunks(app) {
     if (!uploadId || !Number.isInteger(index) || index < 0 || total !== Math.ceil(size / chunkSize) || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > deps.config.maxUploadSize) {
       return c.json({ ok: false, error: '参数不对' }, 400);
     }
-    let reqFolderId = (typeof q.folderId === 'string' && q.folderId) ? q.folderId : null;
+    const target = requestedTarget(q, authCtx.user);
     if (authCtx.user) {
-      if (!reqFolderId) reqFolderId = authCtx.user.rootFolderId;
-      if (!(await assertFolderInSubtree(deps, reqFolderId, authCtx.user.rootFolderId))) {
+      if (!(await assertFolderInSubtree(deps, target.folderId, authCtx.user.rootFolderId))) {
         return c.json({ ok: false, error: '无权上传到该目录' }, 403);
       }
       const qCheck = await checkUserQuota(deps, authCtx.user, size);
@@ -74,45 +95,26 @@ export function registerChunks(app) {
     if (buf.byteLength !== expect) return c.json({ ok: false, error: '分片大小不对' }, 400);
 
     let meta = await deps.meta.getChunkUpload(uploadId);
-    let targetDriver = null;
+    const resolved = await resolveUploadTarget(deps, target.poolId, target.storage);
+    if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
     if (!meta) {
-      const reqPoolId = (typeof q.poolId === 'string' && q.poolId.trim()) ? q.poolId.trim() : '';
-      let targetStorage = q.storage === 'r2' && deps.r2.enabled ? 'r2' : 'local';
-      let poolId = null;
-      if (reqPoolId) {
-        const resolved = await resolveUploadTarget(deps, reqPoolId, q.storage);
-        if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
-        targetStorage = resolved.storage;
-        poolId = resolved.poolId;
-        targetDriver = resolved.driver;
-      } else if (targetStorage === 'r2') {
-        targetDriver = deps.r2;
-      }
-      meta = {
-        uploadId, r2UploadId: null, storageKey: null, name, size, total, chunkSize,
-        visibility: q.visibility === 'public' ? 'public' : 'private',
-        expiresHours: parseExpiresHours(q.expires || '0'),
-        storage: targetStorage,
-        poolId,
-        folderId: reqFolderId,
+      meta = await deps.meta.createChunkUpload({
+        ...target, uploadId, name, size, total, ownerId: authCtx.user?.id || 'admin',
         createdAt: Date.now(), received: [],
-      };
-      await deps.meta.createChunkUpload(meta);
-    } else if (meta.poolId) {
-      const resolved = await resolveUploadTarget(deps, meta.poolId, 'r2');
-      if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
-      targetDriver = resolved.driver;
-    } else if (meta.storage === 'r2') {
-      targetDriver = deps.r2;
+      });
     }
-
-    if (authCtx.user && !(await assertFolderInSubtree(deps, meta.folderId, authCtx.user.rootFolderId))) {
+    if (!(await canAccessTask(deps, meta, authCtx.user))) {
       return c.json({ ok: false, error: '无权操作该上传任务' }, 403);
     }
-    if (meta.name !== name || meta.size !== size || meta.total !== total) {
-      return c.json({ ok: false, error: '分片信息和首次不一致' }, 400);
+    if (meta.name !== name || meta.size !== size || meta.total !== total
+        || !matchesTarget(meta, q, authCtx.user)) {
+      return c.json({ ok: false, error: '分片信息和首次不一致' }, 409);
     }
-    const updated = await deps.meta.writeChunkPart(uploadId, index, buf, targetDriver);
+    const uploadTarget = meta.poolId === target.poolId && meta.storage === target.storage
+      ? resolved
+      : await resolveUploadTarget(deps, meta.poolId, meta.storage);
+    if (!uploadTarget.ok) return c.json({ ok: false, error: uploadTarget.error }, uploadTarget.status || 400);
+    const updated = await deps.meta.writeChunkPart(uploadId, index, buf, uploadTarget.driver);
     if (!updated) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
     return c.json({ ok: true, received: index, done: updated.received.length, total });
   });
@@ -129,8 +131,11 @@ export function registerChunks(app) {
     const uploadId = (c.req.query('uploadId') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
     const meta = uploadId ? await deps.meta.getChunkUpload(uploadId) : null;
     if (!meta) return c.json({ ok: true, received: [], meta: null });
-    if (authCtx.user && !(await assertFolderInSubtree(deps, meta.folderId, authCtx.user.rootFolderId))) {
+    if (!(await canAccessTask(deps, meta, authCtx.user))) {
       return c.json({ ok: false, error: '无权查看该上传任务' }, 403);
+    }
+    if (!matchesTarget(meta, c.req.query(), authCtx.user)) {
+      return c.json({ ok: false, error: '续传目标和首次不一致' }, 409);
     }
     return c.json({
       ok: true,
@@ -152,8 +157,11 @@ export function registerChunks(app) {
     }
     const meta = cleanId ? await deps.meta.getChunkUpload(cleanId) : null;
     if (!meta) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
-    if (authCtx.user && !(await assertFolderInSubtree(deps, meta.folderId, authCtx.user.rootFolderId))) {
-      return c.json({ ok: false, error: '无权完成该目录外的上传任务' }, 403);
+    if (!(await canAccessTask(deps, meta, authCtx.user))) {
+      return c.json({ ok: false, error: '无权完成该上传任务' }, 403);
+    }
+    if (!matchesTarget(meta, body, authCtx.user)) {
+      return c.json({ ok: false, error: '续传目标和首次不一致' }, 409);
     }
     const task = await deps.meta.touchChunkUpload(cleanId);
     if (!task) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
@@ -188,9 +196,11 @@ export function registerChunks(app) {
     }
 
     const ext = extOf(task.name);
-    const folderId = task.folderId && await deps.meta.getFolder(task.folderId)
-      ? task.folderId
-      : (authCtx.user ? authCtx.user.rootFolderId : null);
+    const folder = task.folderId ? await deps.meta.getFolder(task.folderId) : null;
+    if (task.folderId && !folder && body.folderId !== undefined) {
+      return c.json({ ok: false, error: '续传目标文件夹已不存在，请重新选择上传目录' }, 409);
+    }
+    const folderId = folder?.id || authCtx.user?.rootFolderId || null;
     const { uploadIp, uploadGeo } = clientMeta(c, deps);
     const item = {
       id: task.fileId, name: task.name, size: task.size, ext, kind: kindOf(ext),

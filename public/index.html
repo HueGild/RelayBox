@@ -1966,7 +1966,9 @@ async function downloadFilesAsZip(entries, zipName, opts) {
   if (!ok) return false;
  }
  const zip = new JSZip();
- const usedPaths = new Map();
+ const usedPaths = new Set();
+ const originalPaths = new Set(packable.map(entry => entry.path || entry.name || 'file'));
+ const nextSuffix = new Map();
  const concurrency = Math.max(1, Math.min(4, (opts && opts.concurrency) || 3));
  let done = 0;
  let idx = 0;
@@ -1981,18 +1983,17 @@ async function downloadFilesAsZip(entries, zipName, opts) {
    const rawPath = cur.path || cur.name || 'file';
    let finalPath = rawPath;
    if (usedPaths.has(rawPath)) {
-    const n = usedPaths.get(rawPath);
-    usedPaths.set(rawPath, n + 1);
     const slash = rawPath.lastIndexOf('/');
-    const dir = slash === -1 ? '' : rawPath.slice(0, slash + 1);
-    const baseName = slash === -1 ? rawPath : rawPath.slice(slash + 1);
-    const dot = baseName.lastIndexOf('.');
-    const base = dot === -1 ? baseName : baseName.slice(0, dot);
-    const ext = dot === -1 ? '' : baseName.slice(dot);
-    finalPath = `${dir}${base}(${n})${ext}`;
-   } else {
-    usedPaths.set(rawPath, 1);
+    const dot = rawPath.lastIndexOf('.');
+    const extension = dot > slash + 1 ? rawPath.slice(dot) : '';
+    const stem = extension ? rawPath.slice(0, -extension.length) : rawPath;
+    let suffix = nextSuffix.get(rawPath) || 1;
+    do {
+     finalPath = stem + '(' + suffix++ + ')' + extension;
+    } while (usedPaths.has(finalPath) || originalPaths.has(finalPath));
+    nextSuffix.set(rawPath, suffix);
    }
+   usedPaths.add(finalPath);
    zip.file(finalPath, blob);
    done++;
    onProgress(`正在下载并打包 ${done} / ${total}…`);
@@ -4566,7 +4567,19 @@ async function completeChunkUpload(url, body) {
 async function uploadChunked(job, idx, total, targetFolderId, pw) {
  const f = job.file;
  const totalChunks = Math.ceil(f.size / CHUNK_SIZE);
- const resumeKey = 'fs-chunk-' + [f.name, f.size, f.lastModified].join('|');
+ const activePool = getActivePool();
+ const storage = uploadToR2() ? 'r2' : 'local';
+ const target = {
+  folderId: targetFolderId || currentUser?.rootFolderId || '',
+  poolId: activePool && !activePool.builtin ? activePool.id : '',
+  storage,
+  visibility: job.visibility === 'public' ? 'public' : 'private',
+  expires: String(job.expires || 0),
+ };
+ const resumeKey = 'fs-chunk-v2-' + JSON.stringify([
+  currentUser?.id || (isAdmin ? 'admin' : 'guest'),
+  f.name, f.size, f.lastModified, CHUNK_SIZE, target,
+ ]);
  const headers = pw ? { 'X-Upload-Password': pw } : {};
  const startedAt = Date.now();
  let lastShown = 0;
@@ -4588,21 +4601,36 @@ async function uploadChunked(job, idx, total, targetFolderId, pw) {
  }
  };
  const fetchReceived = async (uploadId) => {
- try {
- const r = await fetch('/api/upload/chunk-status?uploadId=' + encodeURIComponent(uploadId), { headers });
- const d = await r.json();
- if (d.ok && Array.isArray(d.received)) return new Set(d.received);
- } catch {}
- return new Set();
+  const query = new URLSearchParams({ uploadId, ...target });
+  const response = await fetch('/api/upload/chunk-status?' + query, { headers });
+  if (response.status === 409 || response.status === 403) return null;
+  const result = await response.json();
+  if (!response.ok || !result.ok || !Array.isArray(result.received)) {
+   throw new Error(result.error || '读取续传进度失败');
+  }
+  return new Set(result.received);
  };
  for (let round = 0; round < 2; round++) {
  if (job.canceled) return;
- let uploadId = localStorage.getItem(resumeKey) || '';
+ let uploadId = localStorage.getItem(resumeKey);
  if (!uploadId || round === 1) {
- uploadId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
- localStorage.setItem(resumeKey, uploadId);
+  uploadId = crypto.randomUUID();
+  localStorage.setItem(resumeKey, uploadId);
  }
- const received = await fetchReceived(uploadId);
+ let received;
+ try {
+  received = await fetchReceived(uploadId);
+ } catch (error) {
+  job.status = 'error';
+  setMsg(error.message || '读取续传进度失败，请重试', 'err');
+  return;
+ }
+ if (!received) {
+  if (round === 0) continue;
+  job.status = 'error';
+  setMsg('续传任务不可用，请重新选择文件', 'err');
+  return;
+ }
  let mismatch = false;
  let failed = null;
  for (let i = 0; i < totalChunks; i++) {
@@ -4617,15 +4645,9 @@ async function uploadChunked(job, idx, total, targetFolderId, pw) {
  if (job.canceled) return;
  try {
  ac = new AbortController();
- const activePool = getActivePool();
- const customPoolId = (activePool && !activePool.builtin) ? activePool.id : '';
  const qs = new URLSearchParams({
- uploadId, index: String(i), total: String(totalChunks),
- name: f.name, size: String(f.size),
- visibility: job.visibility, expires: String(job.expires),
- storage: uploadToR2() ? 'r2' : 'local',
- folderId: targetFolderId || '',
- ...(customPoolId ? { poolId: customPoolId } : {}),
+  uploadId, index: String(i), total: String(totalChunks),
+  name: f.name, size: String(f.size), ...target,
  });
  const r = await fetch('/api/upload/chunk?' + qs.toString(), {
  method: 'POST', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: blob, signal: ac.signal,
@@ -4665,7 +4687,7 @@ async function uploadChunked(job, idx, total, targetFolderId, pw) {
  setMsg(`正在合并 ${idx}/${total}：${f.name}…`, '');
  try {
  const d = await completeChunkUpload('/api/upload/chunk-complete', {
-  uploadId, password: pw || undefined,
+  uploadId, password: pw || undefined, ...target,
   ...(job.dims && job.dims.width ? { width: job.dims.width, height: job.dims.height } : {}),
  });
  localStorage.removeItem(resumeKey);
@@ -7364,7 +7386,8 @@ async function restoreAllTrash() {
   const r = await fetch('/api/trash/restore-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.ok) { showToast(d.error || '全部还原失败', 'err'); return; }
-  showToast(`已还原 ${d.restored || 0} 个文件`, 'ok');
+  const summary = `已还原 ${d.restored || 0} 个文件`;
+  showToast(d.failed ? `${summary}，${d.failed} 个无法还原` : summary, d.failed ? 'err' : 'ok');
   await loadTrashList();
   loadList();
  } catch {

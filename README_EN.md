@@ -49,12 +49,25 @@ npm run deploy
 
 | Variable / Secret | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `UPLOAD_PASSWORD` | Secret | **Yes** | — | Main admin password & pool secret encryption key |
+| `UPLOAD_PASSWORD` | Secret | **Yes** | — | Main admin password and legacy encryption fallback |
+| `RELAYBOX_DATA_KEY` | Secret | No | — | Independent encryption key for stored credentials |
 | `MAX_UPLOAD_SIZE` | Var | No | `5368709120` (5 GB) | Single-file upload cap in bytes |
 | `R2_BUCKET` | Var | No | `relaybox` | Built-in R2 bucket name (presign mode) |
 | `R2_ACCESS_KEY_ID` | Secret | No | — | Optional; only for presigned direct upload |
 | `R2_SECRET_ACCESS_KEY` | Secret | No | — | Optional; only for presigned direct upload |
 | `R2_ACCOUNT_ID` | Secret | No | — | Optional; only for presigned direct upload |
+
+## Rotating the admin password
+
+Set an independent, securely generated `RELAYBOX_DATA_KEY` Cloudflare secret and back it up separately. Keep the original `UPLOAD_PASSWORD` during the upgrade. If you already changed the password, temporarily set `RELAYBOX_LEGACY_KEY` to the previous value.
+
+After deploying, sign into the site as the main admin and run this in the browser console. Each call migrates up to 12 stored credentials.
+
+```js
+await fetch('/api/admin/migrate-credentials', { method: 'POST' }).then(r => r.json())
+```
+
+Repeat until the response shows `remaining: false` and `failed: 0`. If any fail, check the old password or re-save the affected credentials. Verify integrations before changing `UPLOAD_PASSWORD` and removing the temporary legacy secret. The upgrade requires D1 migration `0009_file_integrity.sql`. `npm run deploy` runs the migrations before deploying the Worker.
 
 ## Tests
 

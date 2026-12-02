@@ -1,7 +1,8 @@
 // RelayBox core lib — pure Web Crypto helpers (AES-GCM for pool secrets, PBKDF2-SHA256 for user passwords).
 // Zero Node dependencies; works identically on Cloudflare Workers and Node.js >= 20.
 
-const PREFIX = 'enc:v1:';
+const LEGACY_PREFIX = 'enc:v1:';
+export const DATA_KEY_PREFIX = 'enc:v2:';
 const PBKDF2_ITERATIONS = 100000;
 
 function bytesToBase64(bytes) {
@@ -24,17 +25,20 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-async function deriveKey(password) {
-  const seed = new TextEncoder().encode(String(password || '') + ':relaybox-pool-secret-v1');
+async function deriveKey(secret, prefix) {
+  const context = prefix === DATA_KEY_PREFIX ? ':relaybox-data-secret-v2' : ':relaybox-pool-secret-v1';
+  const seed = new TextEncoder().encode(secret + context);
   const hash = await crypto.subtle.digest('SHA-256', seed);
   return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
-export async function encryptSecret(plaintext, password) {
+export async function encryptSecret(plaintext, config) {
   const text = String(plaintext || '');
   if (!text) return '';
-  if (!password) return text;
-  const key = await deriveKey(password);
+  const secret = config.dataEncryptionKey || config.uploadPassword;
+  if (!secret?.trim()) throw new Error('SECRET_ENCRYPT_KEY_MISSING');
+  const prefix = config.dataEncryptionKey ? DATA_KEY_PREFIX : LEGACY_PREFIX;
+  const key = await deriveKey(secret, prefix);
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
   const ct = new Uint8Array(await crypto.subtle.encrypt(
@@ -45,19 +49,21 @@ export async function encryptSecret(plaintext, password) {
   const combined = new Uint8Array(iv.length + ct.length);
   combined.set(iv, 0);
   combined.set(ct, iv.length);
-  return PREFIX + bytesToBase64(combined);
+  return prefix + bytesToBase64(combined);
 }
 
-export async function decryptSecret(stored, password) {
+export async function decryptSecret(stored, config) {
   const raw = String(stored || '');
   if (!raw) return '';
-  if (!raw.startsWith(PREFIX)) return raw;
-  if (!password) throw new Error('SECRET_DECRYPT_KEY_MISSING');
-  const combined = base64ToBytes(raw.slice(PREFIX.length));
+  const prefix = raw.startsWith(DATA_KEY_PREFIX) ? DATA_KEY_PREFIX : LEGACY_PREFIX;
+  if (!raw.startsWith(prefix)) return raw;
+  const secret = prefix === DATA_KEY_PREFIX ? config.dataEncryptionKey : config.legacyEncryptionKey || config.uploadPassword;
+  if (!secret?.trim()) throw new Error('SECRET_DECRYPT_KEY_MISSING');
+  const combined = base64ToBytes(raw.slice(prefix.length));
   if (combined.length < 13) throw new Error('SECRET_CORRUPTED');
   const iv = combined.slice(0, 12);
   const ct = combined.slice(12);
-  const key = await deriveKey(password);
+  const key = await deriveKey(secret, prefix);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
   return new TextDecoder().decode(pt);
 }

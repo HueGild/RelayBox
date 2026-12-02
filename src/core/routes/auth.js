@@ -4,7 +4,7 @@
 
 import { readJsonBody } from '../lib/util.js';
 import { recordAudit } from '../lib/audit.js';
-import { verifyPassword } from '../lib/crypto.js';
+import { DATA_KEY_PREFIX, decryptSecret, encryptSecret, verifyPassword } from '../lib/crypto.js';
 import { getAuthContext, hasAdminPassword, newSession, isBlocked, recordPasswordResult, setSessionCookie, clearSessionCookie, sessionTokenOf, clientIp } from '../lib/auth.js';
 
 function publicUserInfo(user, usedBytes = 0, rootFolderName = '') {
@@ -85,6 +85,26 @@ export function registerAuth(app) {
       username: user.username,
       user: publicUserInfo(user, usedBytes, rootFolder ? rootFolder.name : ''),
     });
+  });
+
+  app.post('/api/admin/migrate-credentials', async (c) => {
+    const deps = c.get('deps');
+    if (!(await getAuthContext(c, deps)).isAdmin) return c.json({ ok: false, error: '需要管理员登录' }, 401);
+    if (!deps.config.dataEncryptionKey) return c.json({ ok: false, error: '请先配置 RELAYBOX_DATA_KEY' }, 503);
+    const candidates = await deps.meta.listCredentialsForMigration(DATA_KEY_PREFIX, 12);
+    let migrated = 0;
+    let failed = 0;
+    for (const row of candidates) {
+      try {
+        const plaintext = await decryptSecret(row.value, deps.config);
+        const encoded = await encryptSecret(plaintext, deps.config);
+        if (await deps.meta.migrateCredential(row, encoded)) migrated++;
+      } catch {
+        failed++;
+      }
+    }
+    const remaining = (await deps.meta.listCredentialsForMigration(DATA_KEY_PREFIX, 1)).length > 0;
+    return c.json({ ok: failed === 0, migrated, failed, remaining }, failed ? 409 : 200);
   });
 
   app.post('/api/logout', async (c) => {

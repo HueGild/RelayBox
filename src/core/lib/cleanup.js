@@ -9,12 +9,8 @@ import { runScheduledGithubWatches } from '../routes/github.js';
 export async function cleanupExpired(deps) {
   const ttlMs = trashTtlMsOf(deps);
   const now = Date.now();
-  const [expired, trashExpired] = await Promise.all([
-    deps.meta.listExpiredFiles(now),
-    deps.meta.listTrashExpiredFiles(now - ttlMs),
-  ]);
-
-  for (const file of [...expired, ...trashExpired]) {
+  const files = await deps.meta.listPurgeCandidates(now, now - ttlMs);
+  for (const file of files) {
     if (await purgeFilePermanently(deps, file)) log('expired file removed:', file.name);
   }
 
@@ -32,6 +28,9 @@ export async function cleanupExpired(deps) {
     await deps.meta.deleteOldAuditLogs(now - 30 * 24 * 3600 * 1000);
   }
   await cleanupChunks(deps);
+}
+
+export async function runScheduledIntegrations(deps) {
   await runScheduledGithubWatches(deps);
   await maybeSendDailyReport(deps, async () => (
     buildPoolSummaries(deps, null, { authed: true, includeAdminMeta: false })

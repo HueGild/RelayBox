@@ -306,6 +306,7 @@ export async function migrateSingleFile(deps, item, target, { deleteSource = tru
     };
     if (writtenBytes !== item.size && writtenBytes > 0) patch.size = writtenBytes;
     updated = await deps.meta.updateFile(item.id, patch);
+    if (!updated) throw new Error('file metadata changed or purge started');
   } catch (e) {
     log('migrate meta update failed, rolling back target:', item.name, e && e.message);
     try { await target.driver.delete(newKey); } catch {}

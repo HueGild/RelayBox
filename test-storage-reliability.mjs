@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import vm from 'node:vm';
 import { D1MetaStore } from './src/adapters/cf/d1-meta.js';
 import { createApp } from './src/core/app.js';
 import { cleanupChunks, cleanupExpired } from './src/core/lib/cleanup.js';
+import { decryptSecret, encryptSecret } from './src/core/lib/crypto.js';
 
 class TestD1 {
   constructor(t) {
@@ -201,7 +203,7 @@ test('cleanup retries failed storage deletion and preserves registered chunk obj
 });
 
 test('trash reports only confirmed deletions and scheduled cleanup retries failures', async (t) => {
-  const { deps, meta, objects, r2, json, logIn } = fixture(t);
+  const { db, deps, meta, objects, r2, json, logIn } = fixture(t);
   const cookie = await logIn();
   const deletedAt = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
   for (const id of ['good', 'retry']) {
@@ -217,7 +219,141 @@ test('trash reports only confirmed deletions and scheduled cleanup retries failu
   assert.ok(await meta.getFile('retry'));
   assert.equal(await meta.getFile('good'), null);
   r2.failDelete.clear();
+  db.sqlite.prepare("UPDATE files SET purge_after = ? WHERE id = ?").run(Date.now() - 1, "retry");
   await cleanupExpired(deps);
   assert.equal(await meta.getFile('retry'), null);
+  assert.equal(objects.size, 0);
+});
+
+test('ZIP preserves every file and reserved names with numeric suffixes', async () => {
+  const html = readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+  const source = html.slice(html.indexOf('const ZIP_MAX_SINGLE_BYTES'), html.indexOf('async function bulkDownload()'));
+  const entries = ['a.txt', 'a.txt', 'a(1).txt', 'a.txt', '.env', '.env'].map((name, i) => ({
+    name, size: 1, url: String(i), path: 'files/' + name,
+  }));
+  const packed = new Map();
+  const context = {
+    JSZip: class {
+      file(name, data) { packed.set(name, data); }
+      async generateAsync() { return {}; }
+    },
+    fetch: async url => ({ ok: true, blob: async () => url }),
+    document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
+    URL: { createObjectURL: () => 'mock:' },
+    setTimeout() {},
+    entries,
+  };
+  assert.equal(await vm.runInNewContext(source + `
+    downloadFilesAsZip(entries, 'files', { onProgress() {}, onError() {}, onDone() {} })
+  `, context), true);
+  assert.equal(packed.size, entries.length);
+  assert.equal(packed.get('files/a(1).txt'), '2');
+  assert.ok(packed.has('files/a(2).txt'));
+  assert.ok(packed.has('files/.env(1)'));
+});
+
+test('resuming uses the same folder, pool, visibility and expiry', async (t) => {
+  const { deps, meta, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  const base = { uploadId: 'resume-target', folderId: 'folder-a', poolId: 'pool-a', storage: 'r2', visibility: 'private', expires: '24' };
+  await meta.createChunkUpload({
+    uploadId: base.uploadId, ownerId: 'admin', name: 'sample.txt', size: 4, total: 1,
+    folderId: base.folderId, poolId: base.poolId, visibility: base.visibility, expiresHours: 24,
+  });
+  const status = async (options) => json('/api/upload/chunk-status?' + new URLSearchParams(options), undefined, { method: 'GET', cookie });
+  assert.equal((await status(base)).status, 200);
+  for (const wrong of [{ folderId: 'folder-b' }, { poolId: 'pool-b' }, { visibility: 'public' }, { expires: '168' }]) {
+    const changed = { ...base, ...wrong };
+    assert.equal((await status(changed)).status, 409);
+    assert.equal((await json('/api/upload/chunk-complete', changed, { cookie })).status, 409);
+  }
+  deps.config.chunkSize = 4;
+  await meta.createChunkUpload({ uploadId: 'owner-test', ownerId: 'subaccount', name: 'sample.txt', size: 4, total: 1 });
+  assert.equal((await status({ uploadId: 'owner-test' })).status, 403);
+});
+
+test('credential migration preserves stored values through admin password rotation', async (t) => {
+  const { deps, db, meta, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  const migrate = () => json('/api/admin/migrate-credentials', {}, { cookie });
+  const original = 'local-only-test-credential';
+  const oldPassword = deps.config.uploadPassword;
+  const legacy = await encryptSecret(original, deps.config);
+  const token = async () => db.sqlite.prepare('SELECT token_enc FROM api_tokens WHERE id = ?').get('token').token_enc;
+  db.sqlite.prepare("INSERT INTO api_tokens (id, name, token_hash, token_enc, prefix, scope, created_at) VALUES ('token','test','hash',?,'test','all',?)")
+    .run(legacy, Date.now());
+  await meta.createStoragePool({
+    id: 'pool',
+    name: 'Test pool',
+    endpoint: 'https://test.invalid',
+    bucket: 'test',
+    accessKeyId: 'test',
+    secretKeyEnc: legacy,
+  });
+  await meta.setSetting('github_token_enc', legacy);
+  await meta.setSetting('tg_notify', JSON.stringify({ botTokenEnc: legacy, chatId: 'unchanged' }));
+  await meta.setSetting('media_parser', JSON.stringify({ apiKeyEnc: legacy, enabled: true }));
+  assert.equal((await migrate()).status, 503);
+  deps.config.dataEncryptionKey = 'local-independent-test-key';
+  assert.equal(await decryptSecret(legacy, deps.config), original);
+  deps.config.uploadPassword = 'local-rotated-test-password';
+  assert.equal((await migrate()).status, 409);
+  deps.config.legacyEncryptionKey = oldPassword;
+  assert.deepEqual(await (await migrate()).json(), { ok: true, migrated: 5, failed: 0, remaining: false });
+  delete deps.config.legacyEncryptionKey;
+  const telegram = JSON.parse(await meta.getSetting('tg_notify'));
+  const media = JSON.parse(await meta.getSetting('media_parser'));
+  for (const value of [await token(), (await meta.getStoragePool('pool')).secretKeyEnc, await meta.getSetting('github_token_enc'), telegram.botTokenEnc, media.apiKeyEnc]) {
+    assert.match(value, /^enc:v2:/);
+    assert.equal(await decryptSecret(value, deps.config), original);
+  }
+  assert.equal(telegram.chatId, 'unchanged');
+  assert.equal(media.enabled, true);
+  assert.deepEqual(await (await migrate()).json(), { ok: true, migrated: 0, failed: 0, remaining: false });
+});
+
+test('purge and restore cannot both win for the same file', async (t) => {
+  const { meta, objects, r2, json, logIn, deps } = fixture(t);
+  const cookie = await logIn();
+  const deletedAt = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
+  for (const id of ['purge-wins', 'restore-wins']) {
+    await meta.createFile({ id, name: id, size: 1, storage: 'r2', storageKey: id, visibility: 'private', uploadedAt: deletedAt, deletedAt });
+    objects.set(id, { size: 1 });
+  }
+  const stale = await meta.getFile('restore-wins');
+  assert.equal((await json('/api/trash/restore-wins/restore', {}, { cookie })).status, 200);
+  assert.equal(await meta.claimFilePurge(stale, Date.now(), Date.now() + 300000), 0);
+
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const originalDelete = r2.delete.bind(r2);
+  r2.delete = async key => {
+    started.resolve();
+    await release.promise;
+    return originalDelete(key);
+  };
+  const cleanup = cleanupExpired(deps);
+  await started.promise;
+  try {
+    assert.equal((await json('/api/trash/purge-wins/restore', {}, { cookie })).status, 409);
+  } finally {
+    release.resolve();
+    await cleanup;
+  }
+  assert.equal(await meta.getFile('purge-wins'), null);
+  assert.ok(objects.has('restore-wins'));
+});
+
+test('expiry cleanup caps the number of objects per tick', async (t) => {
+  const { meta, deps, objects } = fixture(t);
+  const expiresAt = new Date(Date.now() - 60_000).toISOString();
+  for (let index = 0; index < 7; index++) {
+    const id = 'expired-' + index;
+    await meta.createFile({ id, name: id, size: 1, storage: 'r2', storageKey: id, visibility: 'private', uploadedAt: expiresAt, expiresAt });
+    objects.set(id, { size: 1 });
+  }
+  await cleanupExpired(deps);
+  assert.equal(objects.size, 3);
+  await cleanupExpired(deps);
   assert.equal(objects.size, 0);
 });

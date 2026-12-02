@@ -30,7 +30,7 @@ function validateEndpoint(ep) {
 }
 
 export async function buildS3DriverFromPool(deps, pool) {
-  const secretAccessKey = await decryptSecret(pool.secretKeyEnc, deps.config.uploadPassword);
+  const secretAccessKey = await decryptSecret(pool.secretKeyEnc, deps.config);
   return new S3PoolStorage({
     id: pool.id,
     name: pool.name,
@@ -239,7 +239,7 @@ export function registerPools(app) {
     if (!bucket) return c.json({ ok: false, error: '请填写存储桶名称（Bucket）' }, 400);
     if (!accessKeyId || !secretAccessKey) return c.json({ ok: false, error: '请填写 Access Key ID 和 Secret Access Key' }, 400);
 
-    const secretKeyEnc = await encryptSecret(secretAccessKey, deps.config.uploadPassword);
+    const secretKeyEnc = await encryptSecret(secretAccessKey, deps.config);
     const created = await deps.meta.createStoragePool({
       id: 'pool_' + newId(),
       name,
@@ -319,7 +319,7 @@ export function registerPools(app) {
       patch.accessKeyId = ak;
     }
     if (typeof body.secretAccessKey === 'string' && body.secretAccessKey.trim()) {
-      patch.secretKeyEnc = await encryptSecret(body.secretAccessKey.trim().slice(0, 256), deps.config.uploadPassword);
+      patch.secretKeyEnc = await encryptSecret(body.secretAccessKey.trim().slice(0, 256), deps.config);
     }
     if (body.publicDomain !== undefined) {
       patch.publicDomain = body.publicDomain ? validateEndpoint(body.publicDomain) : '';
@@ -388,7 +388,7 @@ export function registerPools(app) {
       if (!body.region) region = saved.region;
       if (!accessKeyId) accessKeyId = saved.accessKeyId;
       if (!secretAccessKey) {
-        secretAccessKey = await decryptSecret(saved.secretKeyEnc, deps.config.uploadPassword);
+        secretAccessKey = await decryptSecret(saved.secretKeyEnc, deps.config);
       }
     }
 

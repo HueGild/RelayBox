@@ -104,6 +104,7 @@ export class D1MetaStore {
       createdAt: r.created_at,
       fileId: r.file_id || null,
       completedAt: r.completed_at || null,
+      ownerId: r.owner_id || null,
       chunkSize: CHUNK_SIZE,
       poolId: (typeof r.pool_id === 'string' && r.pool_id) ? r.pool_id : null,
     };
@@ -370,18 +371,38 @@ export class D1MetaStore {
     return Number((r && r.count) || 0);
   }
 
-  async listExpiredFiles(now = Date.now()) {
-    const { results } = await this.db.prepare(
-      'SELECT * FROM files WHERE deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at <= ?',
-    ).bind(now).all();
-    return (results || []).map((r) => this._rowToFile(r));
+  async listPurgeCandidates(now, trashCutoff, limit = 4) {
+    const { results } = await this.db.prepare(`
+      SELECT * FROM files WHERE purge_after <= ?
+        OR (purge_after IS NULL AND (
+          (deleted_at IS NULL AND expires_at <= ?) OR deleted_at <= ?
+        ))
+      ORDER BY COALESCE(purge_after, deleted_at, expires_at), id
+      LIMIT ?`).bind(now, now, trashCutoff, limit).all();
+    return (results || []).map(row => this._rowToFile(row));
   }
 
-  async listTrashExpiredFiles(cutoffMs) {
-    const { results } = await this.db.prepare(
-      'SELECT * FROM files WHERE deleted_at IS NOT NULL AND deleted_at <= ?',
-    ).bind(cutoffMs).all();
-    return (results || []).map((r) => this._rowToFile(r));
+  async claimFilePurge(file, now, until) {
+    const row = await this.db.prepare(`
+      UPDATE files SET purge_after = ?, purge_attempts = purge_attempts + 1
+      WHERE id = ? AND (purge_after IS NULL OR purge_after <= ?)
+        AND deleted_at IS ? AND expires_at IS ? AND storage_key = ? AND pool_id IS ?
+      RETURNING purge_attempts
+    `).bind(until, file.id, now, isoToMs(file.deletedAt), isoToMs(file.expiresAt), file.storageKey, file.poolId).first();
+    return row?.purge_attempts || 0;
+  }
+
+  async deferFilePurge(id, attempt, retryAt) {
+    await this.db.prepare('UPDATE files SET purge_after = ? WHERE id = ? AND purge_attempts = ? AND purge_after IS NOT NULL')
+      .bind(retryAt, id, attempt).run();
+  }
+
+  async restoreTrashedFile(file, name, folderId) {
+    const row = await this.db.prepare(`
+      UPDATE files SET deleted_at = NULL, name = ?, folder_id = ?
+      WHERE id = ? AND deleted_at = ? AND purge_after IS NULL RETURNING *
+    `).bind(name, folderId, file.id, isoToMs(file.deletedAt)).first();
+    return this._rowToFile(row);
   }
 
   async getFilesByIds(ids, { includeTrashed = false } = {}) {
@@ -656,7 +677,7 @@ export class D1MetaStore {
     if (patch.ownerId !== undefined) push('owner_id', (typeof patch.ownerId === 'string' && patch.ownerId) ? patch.ownerId : null);
     if (!sets.length) return this.getFile(id);
     binds.push(id);
-    const out = await this.db.prepare(`UPDATE files SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+    const out = await this.db.prepare(`UPDATE files SET ${sets.join(', ')} WHERE id = ? AND purge_after IS NULL`).bind(...binds).run();
     if (out && out.meta && out.meta.changes === 0) return null;
     return this.getFile(id);
   }
@@ -686,7 +707,7 @@ export class D1MetaStore {
       const part = uniq.slice(i, i + CHUNK);
       const ph = part.map(() => '?').join(',');
       const { results } = await this.db
-        .prepare(`SELECT id FROM files WHERE id IN (${ph}) AND deleted_at IS NULL`)
+        .prepare(`SELECT id FROM files WHERE id IN (${ph}) AND deleted_at IS NULL AND purge_after IS NULL`)
         .bind(...part)
         .all();
       const activeIds = (results || []).map((r) => r.id);
@@ -695,7 +716,7 @@ export class D1MetaStore {
         const upPh = activeIds.map(() => '?').join(',');
         updateStmts.push(
           this.db
-            .prepare(`UPDATE files SET ${sets.join(', ')} WHERE id IN (${upPh}) AND deleted_at IS NULL`)
+            .prepare(`UPDATE files SET ${sets.join(', ')} WHERE id IN (${upPh}) AND deleted_at IS NULL AND purge_after IS NULL`)
             .bind(...vals, ...activeIds),
         );
       }
@@ -755,10 +776,10 @@ export class D1MetaStore {
     return (out.meta && out.meta.changes > 0) || false;
   }
 
-  async deleteFileAndShares(id) {
+  async deleteFileAndShares(id, attempt) {
     const [deleted] = await this.db.batch([
-      this.db.prepare('DELETE FROM files WHERE id = ?').bind(id),
-      this.db.prepare('DELETE FROM shares WHERE file_id = ?').bind(id),
+      this.db.prepare('DELETE FROM files WHERE id = ? AND purge_attempts = ? AND purge_after IS NOT NULL').bind(id, attempt),
+      this.db.prepare('DELETE FROM shares WHERE file_id = ? AND changes() = 1').bind(id),
     ]);
     return deleted.meta.changes > 0;
   }
@@ -1000,6 +1021,40 @@ export class D1MetaStore {
     ).bind(String(key), String(value ?? ''), Date.now()).run();
   }
 
+  async listCredentialsForMigration(prefix, limit) {
+    const query = `
+      WITH credentials AS (
+        SELECT 'pool' AS kind, id, secret_key_enc AS value FROM storage_pools
+        UNION ALL
+        SELECT 'token', id, token_enc FROM api_tokens
+        UNION ALL
+        SELECT 'github', key, value FROM settings WHERE key = 'github_token_enc'
+        UNION ALL
+        SELECT 'telegram', key, CASE WHEN json_valid(value) THEN json_extract(value, '$.botTokenEnc') END
+          FROM settings WHERE key = 'tg_notify'
+        UNION ALL
+        SELECT 'media', key, CASE WHEN json_valid(value) THEN json_extract(value, '$.apiKeyEnc') END
+          FROM settings WHERE key = 'media_parser'
+      )
+      SELECT kind, id, value FROM credentials
+      WHERE typeof(value) = 'text' AND value != '' AND substr(value, 1, ?) != ?
+      ORDER BY kind, id LIMIT ?`;
+    const { results } = await this.db.prepare(query).bind(prefix.length, prefix, limit).all();
+    return results || [];
+  }
+
+  async migrateCredential({ kind, id, value }, encrypted) {
+    const updates = {
+      pool: 'UPDATE storage_pools SET secret_key_enc = ? WHERE id = ? AND secret_key_enc = ?',
+      token: 'UPDATE api_tokens SET token_enc = ? WHERE id = ? AND token_enc = ?',
+      github: 'UPDATE settings SET value = ? WHERE key = ? AND value = ?',
+      telegram: "UPDATE settings SET value = json_set(value, '$.botTokenEnc', ?) WHERE key = ? AND json_extract(value, '$.botTokenEnc') = ?",
+      media: "UPDATE settings SET value = json_set(value, '$.apiKeyEnc', ?) WHERE key = ? AND json_extract(value, '$.apiKeyEnc') = ?",
+    };
+    const result = await this.db.prepare(updates[kind]).bind(encrypted, id, value).run();
+    return result.meta.changes > 0;
+  }
+
   // ---- storage pools (v3.2) ----
   _rowToPool(r) {
     if (!r) return null;
@@ -1193,15 +1248,17 @@ export class D1MetaStore {
       received: JSON.stringify(u.received || []), storage,
       folder_id: u.folderId || null, visibility: u.visibility || 'public',
       expires_hours: u.expiresHours || 0, created_at: u.createdAt || Date.now(),
+      owner_id: u.ownerId || null,
       pool_id: (typeof u.poolId === 'string' && u.poolId) ? u.poolId : null,
     });
-    await this.db.prepare(
-      'INSERT INTO chunk_uploads (upload_id, r2_upload_id, storage_key, name, size, total, received, storage, folder_id, visibility, expires_hours, created_at, pool_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    const row = await this.db.prepare(
+      'INSERT INTO chunk_uploads (upload_id, r2_upload_id, storage_key, name, size, total, received, storage, folder_id, visibility, expires_hours, created_at, pool_id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(upload_id) DO NOTHING RETURNING *',
     ).bind(
       item.uploadId, item.r2UploadId, item.storageKey, item.name, item.size, item.total,
       JSON.stringify(item.received), item.storage, item.folderId, item.visibility,
-      item.expiresHours, item.createdAt, item.poolId,
-    ).run();
+      item.expiresHours, item.createdAt, item.poolId, item.ownerId,
+    ).first();
+    return row ? this._rowToChunk(row) : this.getChunkUpload(item.uploadId);
   }
 
   async touchChunkUpload(uploadId) {

@@ -67,6 +67,7 @@
 
 export const MetaStoreMethods = [
   'getFile', 'listFiles', 'listAllFiles', 'listTrashedFiles', 'searchFiles', 'createFile', 'updateFile', 'deleteFile', 'deleteFileAndShares',
+  'listPurgeCandidates', 'claimFilePurge', 'deferFilePurge', 'restoreTrashedFile',
   'incrementDownloads',
   'listFolders', 'getFolder', 'createFolder', 'updateFolder', 'deleteFolder',
   'getShareByToken', 'getShareByFileId', 'getShareByFolderId', 'getShareByPickupCode',
@@ -74,7 +75,7 @@ export const MetaStoreMethods = [
   'createApiToken', 'getApiTokenByHash', 'listApiTokens', 'deleteApiToken', 'touchApiToken',
   'getSession', 'createSession', 'deleteSession', 'deleteExpiredSessions',
   'getAnnouncement', 'setAnnouncement',
-  'getSetting', 'setSetting',
+  'getSetting', 'setSetting', 'listCredentialsForMigration', 'migrateCredential',
   'listStoragePools', 'getStoragePool', 'createStoragePool', 'updateStoragePool', 'deleteStoragePool',
   'listDropLinks', 'getDropLink', 'createDropLink', 'deleteDropLink',
   'recordFailure', 'countFailuresSince', 'clearFailures', 'isBlocked',

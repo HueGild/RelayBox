@@ -24,8 +24,11 @@ CREATE TABLE files (
   deleted_at INTEGER,
   pinned INTEGER NOT NULL DEFAULT 0,
   note TEXT NOT NULL DEFAULT '',
-  owner_id TEXT DEFAULT NULL
+  owner_id TEXT DEFAULT NULL,
+  purge_after INTEGER,
+  purge_attempts INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX idx_files_purge_after ON files(purge_after) WHERE purge_after IS NOT NULL;
 CREATE INDEX idx_files_folder ON files(folder_id);
 CREATE INDEX idx_files_uploaded ON files(uploaded_at);
 CREATE INDEX idx_files_deleted ON files(deleted_at);
@@ -132,7 +135,8 @@ CREATE TABLE chunk_uploads (
   pool_id TEXT,
   file_id TEXT,
   completed_at INTEGER,
-  touched_at INTEGER
+  touched_at INTEGER,
+  owner_id TEXT
 );
 CREATE INDEX idx_chunks_created ON chunk_uploads(created_at);
 

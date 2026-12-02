@@ -32,16 +32,24 @@ export function isTrashExpired(item, ttlMs = DEFAULT_TRASH_TTL_MS, now = Date.no
 /** 物理彻底删除一个文件（存储对象 + 缩略图 + 元数据记录 + 关联分享链接）。 */
 export async function purgeFilePermanently(deps, item, c = null) {
   if (!item) return false;
+  let attempt;
   try {
+    const now = Date.now();
+    attempt = await deps.meta.claimFilePurge(item, now, now + 5 * 60 * 1000);
+    if (!attempt) return false;
     const resolved = await resolveStorageForFile(deps, item);
     if (!resolved.ok) throw new Error(resolved.error);
     await resolved.driver.delete(item.storageKey);
     await deps.local.deleteThumb(item.id);
-    const deleted = await deps.meta.deleteFileAndShares(item.id);
+    const deleted = await deps.meta.deleteFileAndShares(item.id, attempt);
     await purgeEdgeCacheForFile(deps, c, item.id);
     return deleted;
   } catch (error) {
     log('permanent delete failed:', item.id, error?.message);
+    if (attempt) {
+      const backoff = Math.min(60, 2 ** Math.min(attempt - 1, 6)) * 60 * 1000;
+      try { await deps.meta.deferFilePurge(item.id, attempt, Date.now() + backoff); } catch {}
+    }
     return false;
   }
 }
@@ -94,13 +102,11 @@ async function restoreOneTrashedFile(deps, item, folders, activeFiles) {
   const targetFolderId = restoredToRoot ? null : origFolderId;
   const siblings = activeFiles.filter((f) => f.id !== item.id && folderIdOf(f) === targetFolderId);
   const { name: nextName, renamed } = pickRestoredName(item.name, siblings);
-  const patch = { deletedAt: null, folderId: targetFolderId };
-  if (renamed) patch.name = nextName;
-  const updated = await deps.meta.updateFile(item.id, patch);
-  const finalItem = updated || { ...item, ...patch };
-  activeFiles.push(finalItem);
-  log('restored from trash:', finalItem.name, restoredToRoot ? '(fallback root)' : '');
-  return { file: finalItem, restoredToRoot, renamed };
+  const updated = await deps.meta.restoreTrashedFile(item, nextName, targetFolderId);
+  if (!updated) return null;
+  activeFiles.push(updated);
+  log('restored from trash:', updated.name, restoredToRoot ? '(fallback root)' : '');
+  return { file: updated, restoredToRoot, renamed };
 }
 
 export function registerTrash(app) {
@@ -194,6 +200,7 @@ export function registerTrash(app) {
     const targetFolderId = (origFolderId && !folderSet.has(origFolderId)) ? null : origFolderId;
     const activeFiles = await deps.meta.listFilesInFolders([targetFolderId]);
     const res = await restoreOneTrashedFile(deps, item, folders, activeFiles);
+    if (!res) return c.json({ ok: false, error: '文件状态已更改或正在永久删除，无法还原' }, 409);
     return c.json({ ok: true, ...res });
   });
 
@@ -216,12 +223,17 @@ export function registerTrash(app) {
     const activeFiles = targetFolderIds.length ? await deps.meta.listFilesInFolders(targetFolderIds) : [];
     let restored = 0;
     let restoredToRoot = 0;
+    const failedIds = [];
     for (const item of targets) {
       const r = await restoreOneTrashedFile(deps, item, folders, activeFiles);
+      if (!r) {
+        failedIds.push(item.id);
+        continue;
+      }
       restored++;
       if (r.restoredToRoot) restoredToRoot++;
     }
-    return c.json({ ok: true, restored, restoredToRoot });
+    return c.json({ ok: true, restored, restoredToRoot, failed: failedIds.length, failedIds });
   });
 
   // 从回收站彻底删除单个文件（仅管理员）。

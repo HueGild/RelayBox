@@ -25,7 +25,7 @@ export function registerTokens(app) {
     const scope = body.scope === 'all' ? 'all' : 'upload';
     const token = newApiToken();
     const tokenHash = await sha256Hex(token);
-    const tokenEnc = await encryptSecret(token, deps.config.uploadPassword);
+    const tokenEnc = await encryptSecret(token, deps.config);
     const item = await deps.meta.createApiToken({
       id: newId(),
       name,
@@ -53,7 +53,7 @@ export function registerTokens(app) {
     }
     let plain = '';
     try {
-      plain = await decryptSecret(rec.tokenEnc, deps.config.uploadPassword);
+      plain = await decryptSecret(rec.tokenEnc, deps.config);
     } catch {
       return c.json({ ok: false, error: '密钥解密失败（管理员密码可能已变更）' }, 500);
     }
