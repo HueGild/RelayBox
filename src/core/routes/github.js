@@ -367,6 +367,17 @@ async function pullSingleAsset(deps, asset, opts) {
 
 export async function runSingleGithubWatch(deps, watch, { c = null, force = false } = {}) {
   const now = Date.now();
+  const until = now + 15 * 60 * 1000;
+  const claimed = await deps.meta.claimGithubWatch(watch.id, now, until);
+  if (!claimed) return { ok: false, error: '该订阅正在检查，请稍后再试' };
+  try {
+    return await checkGithubWatch(deps, claimed, { c, force, now });
+  } finally {
+    await deps.meta.releaseGithubWatch(watch.id, until);
+  }
+}
+
+async function checkGithubWatch(deps, watch, { c, force, now }) {
   const rel = await fetchLatestRelease(deps, watch.repo);
   if (!rel.ok) {
     await deps.meta.updateGithubWatch(watch.id, { lastCheckedAt: now, lastError: rel.error });
@@ -384,9 +395,17 @@ export async function runSingleGithubWatch(deps, watch, { c = null, force = fals
     return { ok: false, error: msg, tag: rel.tag };
   }
 
+  const pendingKey = JSON.stringify([watch.repo, rel.tag, watch.assetPattern, watch.folderId, watch.poolId, watch.visibility]);
+  const pendingFiles = Object.assign(Object.create(null), watch.pendingAssets?.key === pendingKey ? watch.pendingAssets.files : {});
   const pulledFiles = [];
   const errors = [];
   for (const a of matched) {
+    const assetKey = a.id ? `id:${a.id}` : a.downloadUrl;
+    const previous = pendingFiles[assetKey] ? await deps.meta.getFile(pendingFiles[assetKey]) : null;
+    if (previous && !previous.deletedAt) {
+      pulledFiles.push(previous);
+      continue;
+    }
     const r = await pullSingleAsset(deps, a, {
       repo: watch.repo,
       tag: rel.tag,
@@ -395,21 +414,32 @@ export async function runSingleGithubWatch(deps, watch, { c = null, force = fals
       visibility: watch.visibility || 'public',
       c,
     });
-    if (r.ok && r.file) pulledFiles.push(r.file);
-    else errors.push(`${a.name}: ${r.error}`);
+    if (r.ok && r.file) {
+      pulledFiles.push(r.file);
+      pendingFiles[assetKey] = r.file.id;
+      await deps.meta.updateGithubWatch(watch.id, { pendingAssets: { key: pendingKey, files: pendingFiles } });
+    } else {
+      errors.push(`${a.name}: ${r.error}`);
+    }
   }
 
-  if (!pulledFiles.length) {
-    const errTxt = errors.join('; ').slice(0, 200) || '拉取失败';
-    await deps.meta.updateGithubWatch(watch.id, { lastCheckedAt: now, lastError: errTxt });
-    return { ok: false, error: errTxt, tag: rel.tag };
+  if (errors.length) {
+    const lastError = errors.join('; ').slice(0, 200);
+    await deps.meta.updateGithubWatch(watch.id, { lastCheckedAt: now, lastError });
+    return { ok: false, updated: false, error: lastError, tag: rel.tag, pulledCount: pulledFiles.length, errors };
   }
+  const nextIds = pulledFiles.map((f) => f.id);
+  const updatedWatch = await deps.meta.updateGithubWatch(watch.id, {
+    lastTag: rel.tag, lastFileIds: nextIds, pendingAssets: {}, lastCheckedAt: now, lastError: '',
+  });
+  if (!updatedWatch) return { ok: false, error: '订阅已删除或不存在' };
 
   // Optional: move previous release files pulled by this watch to Recycle Bin
   let replacedCount = 0;
   if (watch.replaceOld && Array.isArray(watch.lastFileIds) && watch.lastFileIds.length) {
     for (const oldId of watch.lastFileIds) {
       try {
+        if (nextIds.includes(oldId)) continue;
         const oldItem = await deps.meta.getFile(oldId);
         if (oldItem && !oldItem.deletedAt) {
           await moveFileToTrash(deps, oldItem, c);
@@ -418,14 +448,6 @@ export async function runSingleGithubWatch(deps, watch, { c = null, force = fals
       } catch {}
     }
   }
-
-  const nextIds = pulledFiles.map((f) => f.id);
-  const updatedWatch = await deps.meta.updateGithubWatch(watch.id, {
-    lastTag: rel.tag,
-    lastFileIds: nextIds,
-    lastCheckedAt: now,
-    lastError: errors.length ? `部分失败：${errors.join('; ').slice(0, 160)}` : '',
-  });
 
   // Notify via Telegram if enabled
   try {

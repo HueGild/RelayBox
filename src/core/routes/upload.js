@@ -7,6 +7,8 @@ import { getAuthContext, assertFolderInSubtree, checkUserQuota, auditUserPrefix,
 import { recordAudit } from '../lib/audit.js';
 import { resolveUploadTarget } from './pools.js';
 
+import { issueSingleUpload, promoteSingleUpload } from '../lib/upload-intent.js';
+
 export function registerUpload(app) {
   app.post('/api/upload', async (c) => {
     const deps = c.get('deps');
@@ -105,21 +107,25 @@ export function registerUpload(app) {
     if (!filename || !Number.isFinite(n) || n <= 0 || n > deps.config.maxUploadSize) {
       return c.json({ ok: false, error: '文件名或大小不对' }, 400);
     }
+    const folderId = body.folderId || authCtx.user?.rootFolderId || null;
+    if (folderId && !(await deps.meta.getFolder(folderId))) {
+      return c.json({ ok: false, error: '目标文件夹不存在' }, 404);
+    }
     if (authCtx.user) {
-      const reqFid = (typeof body.folderId === 'string' && body.folderId) ? body.folderId : authCtx.user.rootFolderId;
-      if (!(await assertFolderInSubtree(deps, reqFid, authCtx.user.rootFolderId))) {
+      if (!(await assertFolderInSubtree(deps, folderId, authCtx.user.rootFolderId))) {
         return c.json({ ok: false, error: '无权上传到该目录' }, 403);
       }
-      const qCheck = await checkUserQuota(deps, authCtx.user, n);
-      if (!qCheck.ok) {
+      if (!(await checkUserQuota(deps, authCtx.user, n)).ok) {
         return c.json({ ok: false, error: '已超出账号空间配额' }, 413);
       }
     }
-    const id = newId();
-    const key = keyOf(id, filename);
     try {
-      const url = await target.driver.presignedPutUrl(key, { contentLength: n, expiresIn: 900 });
-      return c.json({ ok: true, id, key, uploadUrl: url, expiresIn: 900, poolId: target.poolId });
+      const signed = await issueSingleUpload(deps, target, {
+        name: filename, size: n, folderId, ownerId: authCtx.user?.id || 'admin',
+        visibility: body.visibility === 'public' ? 'public' : 'private',
+        expiresHours: parseExpiresHours(body.expires),
+      });
+      return c.json({ ok: true, ...signed });
     } catch (e) {
       log('presign PUT failed:', e && e.message);
       return c.json({ ok: false, error: '生成上传链接失败' }, 500);
@@ -129,8 +135,6 @@ export function registerUpload(app) {
   app.post('/api/upload-complete', async (c) => {
     const deps = c.get('deps');
     const body = await readJsonBody(c);
-    const target = await resolveUploadTarget(deps, body.poolId, 'r2');
-    if (!target.ok) return c.json({ ok: false, error: target.error }, target.status || 501);
     const authCtx = await getAuthContext(c, deps);
     if (authCtx.user) {
       if (!authCtx.user.canUpload) return c.json({ ok: false, error: '当前账号没有上传权限' }, 403);
@@ -138,48 +142,52 @@ export function registerUpload(app) {
       const auth = await authOrPassword(c, deps, body.password || '');
       if (auth !== 'ok') return authFail(c, auth);
     }
-    const filename = safeName(body.name);
-    const ext = extOf(filename);
-    const n = Number(body.size);
-    if (!body.id || !body.key || body.key !== keyOf(body.id, filename) || !Number.isFinite(n) || n <= 0 || n > deps.config.maxUploadSize) {
-      return c.json({ ok: false, error: '参数不对' }, 400);
+    if (typeof body.id !== 'string' || typeof body.key !== 'string') {
+      return c.json({ ok: false, error: '上传任务参数无效' }, 400);
     }
-    let folderId = (typeof body.folderId === 'string' && body.folderId) ? body.folderId : null;
-    if (authCtx.user) {
-      if (!folderId) folderId = authCtx.user.rootFolderId;
-      if (!(await assertFolderInSubtree(deps, folderId, authCtx.user.rootFolderId))) {
-        return c.json({ ok: false, error: '无权上传到该目录' }, 403);
+    const original = await deps.meta.getChunkUpload(body.id);
+    if (!original || original.transferKind !== 'single') {
+      return c.json({ ok: false, error: '上传任务已失效，请重新上传' }, 404);
+    }
+    if (original.ownerId !== (authCtx.user?.id || 'admin') || original.storageKey !== body.key
+        || (authCtx.user && !(await assertFolderInSubtree(deps, original.folderId, authCtx.user.rootFolderId)))) {
+      return c.json({ ok: false, error: '无权登记此上传任务' }, 403);
+    }
+    const task = await deps.meta.touchChunkUpload(original.uploadId);
+    if (!task) return c.json({ ok: false, error: '上传任务已失效，请重新上传' }, 404);
+    const completed = async () => {
+      const file = await deps.meta.getFile(task.fileId);
+      if (!file || file.deletedAt || (authCtx.user && !(await assertFolderInSubtree(deps, file.folderId, authCtx.user.rootFolderId)))) {
+        return c.json({ ok: false, error: '已登记的文件不存在' }, 404);
       }
+      return c.json({ ok: true, file });
+    };
+    if (task.completedAt) return completed();
+    if (task.folderId && !(await deps.meta.getFolder(task.folderId))) {
+      return c.json({ ok: false, error: '目标文件夹已删除，请重新上传' }, 409);
     }
-    const existing = await deps.meta.getFile(body.id);
-    if (existing) return c.json({ ok: true, file: existing });
-    let head;
+    if (authCtx.user && !(await checkUserQuota(deps, authCtx.user, task.size)).ok) {
+      return c.json({ ok: false, error: '已超出账号空间配额' }, 413);
+    }
+    const target = await resolveUploadTarget(deps, task.poolId, 'r2');
+    if (!target.ok) return c.json({ ok: false, error: target.error }, target.status || 501);
+    let key;
     try {
-      head = await target.driver.head(body.key);
-    } catch (e) {
-      log('storage head failed:', e && e.message);
-      return c.json({ ok: false, error: '存储桶里没有这个文件，请重新上传' }, 400);
+      key = await promoteSingleUpload(target, task);
+    } catch (error) {
+      log('upload promotion failed:', error?.message);
+      return c.json({ ok: false, error: '存储登记暂时失败，请重试' }, 503);
     }
-    if (!head) return c.json({ ok: false, error: '存储桶里没有这个文件，请重新上传' }, 400);
-    if (Number(head.size) !== n) {
-      try { await target.driver.delete(body.key); } catch {}
-      return c.json({ ok: false, error: '文件大小和申报的不一致，已取消登记' }, 400);
-    }
-    if (authCtx.user) {
-      const qCheck = await checkUserQuota(deps, authCtx.user, n);
-      if (!qCheck.ok) {
-        try { await target.driver.delete(body.key); } catch {}
-        return c.json({ ok: false, error: '已超出账号空间配额' }, 413);
-      }
-    } else if (folderId && !(await deps.meta.getFolder(folderId))) {
-      folderId = null;
-    }
+    if (!key) return c.json({ ok: false, error: '上传对象缺失或大小不匹配' }, 409);
+    const filename = task.name;
+    const ext = extOf(filename);
+    const n = task.size;
     const { uploadIp, uploadGeo } = clientMeta(c, deps);
     const item = {
-      id: body.id, name: filename, size: n, ext, kind: kindOf(ext),
-      visibility: body.visibility === 'public' ? 'public' : 'private', storage: 'r2',
-      storageKey: body.key, folderId,
-      expiresAt: expiresAtOf(parseExpiresHours(body.expires)),
+      id: task.fileId, name: filename, size: n, ext, kind: kindOf(ext),
+      visibility: task.visibility, storage: 'r2',
+      storageKey: key, folderId: task.folderId,
+      expiresAt: expiresAtOf(task.expiresHours),
       uploadedAt: new Date().toISOString(),
       downloads: 0,
       uploadIp, uploadGeo,
@@ -189,7 +197,7 @@ export function registerUpload(app) {
       ownerId: authCtx.user ? authCtx.user.id : null,
     };
     try {
-      await deps.meta.createFile(item);
+      if (!(await deps.meta.createFile(item, { uploadId: task.uploadId }))) return completed();
     } catch (e) {
       log('meta save failed:', e && e.message);
       return c.json({ ok: false, error: '保存失败' }, 500);

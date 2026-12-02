@@ -49,6 +49,7 @@ export class D1MetaStore {
       height: parseDim(r.height),
       poolId: (typeof r.pool_id === 'string' && r.pool_id) ? r.pool_id : null,
       deletedAt: msToIso(r.deleted_at),
+      contentRevision: r.content_revision || '',
       pinned: r.pinned === 1,
       note: typeof r.note === 'string' ? r.note : '',
       ownerId: (typeof r.owner_id === 'string' && r.owner_id) ? r.owner_id : null,
@@ -104,6 +105,8 @@ export class D1MetaStore {
       createdAt: r.created_at,
       fileId: r.file_id || null,
       completedAt: r.completed_at || null,
+      transferKind: r.transfer_kind || 'proxy',
+      touchedAt: r.touched_at ?? r.created_at,
       ownerId: r.owner_id || null,
       chunkSize: CHUNK_SIZE,
       poolId: (typeof r.pool_id === 'string' && r.pool_id) ? r.pool_id : null,
@@ -147,6 +150,26 @@ export class D1MetaStore {
    * Single D1 db.batch() round-trip for GET /api/files (folders, page files,
    * folder stats, folder counts, pool usage stats, and optional trash stats).
    */
+  async getDirectoryPage(folderId, { authed, limit, offset, sort }) {
+    const [files, stats] = await Promise.all([
+      this.listFiles(folderId, { authed, limit, offset, sort }),
+      this.getFolderFileStats(folderId, { authed }),
+    ]);
+    return { files, totalFiles: stats.count, hasMore: offset + files.length < stats.count };
+  }
+
+  async listFileSharesForPage(ids) {
+    const shares = [];
+    for (let offset = 0; offset < ids.length; offset += BATCH_SIZE_IDS) {
+      const batch = ids.slice(offset, offset + BATCH_SIZE_IDS);
+      const { results } = await this.db.prepare(
+        `SELECT * FROM shares WHERE file_id IN (${batch.map(() => '?').join(',')})`,
+      ).bind(...batch).all();
+      shares.push(...(results || []).map(row => this._rowToShare(row)));
+    }
+    return shares;
+  }
+
   async getDirListingBundle(folderId, { authed, limit = 0, offset = 0, sort = 'time-desc' } = {}) {
     const now = Date.now();
     const orderBy = this._orderByForSort(sort);
@@ -562,11 +585,31 @@ export class D1MetaStore {
     return (results || []).map((r) => this._rowToFile(r));
   }
 
-  async searchFiles(q, { authed, folderIds = null } = {}) {
+  async searchFiles(q, { authed, folderIds = null, folderId, kind, minBytes, poolId } = {}) {
     const needle = String(q || '').toLowerCase();
     if (!needle) return [];
     const now = Date.now();
     const esc = needle.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+    const clauses = [];
+    const args = [];
+    if (folderId !== undefined) {
+      clauses.push('folder_id IS ?');
+      args.push(folderId);
+    }
+    if (kind) {
+      clauses.push('kind = ?');
+      args.push(kind);
+    }
+    if (minBytes) {
+      clauses.push('size >= ?');
+      args.push(minBytes);
+    }
+    if (poolId) {
+      const pool = this._poolWhereClause(poolId);
+      clauses.push(pool.sql);
+      args.push(...pool.binds);
+    }
+    const filters = clauses.length ? ' AND ' + clauses.join(' AND ') : '';
     if (Array.isArray(folderIds)) {
       const uniq = [...new Set(folderIds.filter((x) => typeof x === 'string' && x))];
       if (!uniq.length) return [];
@@ -575,16 +618,16 @@ export class D1MetaStore {
         const slice = uniq.slice(i, i + BATCH_SIZE_IDS);
         const ph = slice.map(() => '?').join(', ');
         const { results } = await this.db.prepare(
-          `SELECT * FROM files WHERE deleted_at IS NULL AND folder_id IN (${ph}) AND (lower(name) LIKE ? ESCAPE '\\' OR lower(note) LIKE ? ESCAPE '\\') AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?) ORDER BY pinned DESC, uploaded_at DESC`,
-        ).bind(...slice, `%${esc}%`, `%${esc}%`, now, authed ? 1 : 0, 'public').all();
+          `SELECT * FROM files WHERE deleted_at IS NULL AND folder_id IN (${ph}) AND (lower(name) LIKE ? ESCAPE '\\' OR lower(note) LIKE ? ESCAPE '\\') AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?)${filters} ORDER BY pinned DESC, uploaded_at DESC, id`,
+        ).bind(...slice, `%${esc}%`, `%${esc}%`, now, authed ? 1 : 0, 'public', ...args).all();
         for (const r of (results || [])) out.push(this._rowToFile(r));
       }
       out.sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || (new Date(b.uploadedAt || 0).getTime() - new Date(a.uploadedAt || 0).getTime()));
       return out;
     }
     const { results } = await this.db.prepare(
-      "SELECT * FROM files WHERE deleted_at IS NULL AND (lower(name) LIKE ? ESCAPE '\\' OR lower(note) LIKE ? ESCAPE '\\') AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?) ORDER BY pinned DESC, uploaded_at DESC",
-    ).bind(`%${esc}%`, `%${esc}%`, now, authed ? 1 : 0, 'public').all();
+      `SELECT * FROM files WHERE deleted_at IS NULL AND (lower(name) LIKE ? ESCAPE '\\' OR lower(note) LIKE ? ESCAPE '\\') AND (expires_at IS NULL OR expires_at > ?) AND (? OR visibility = ?)${filters} ORDER BY pinned DESC, uploaded_at DESC, id`,
+    ).bind(`%${esc}%`, `%${esc}%`, now, authed ? 1 : 0, 'public', ...args).all();
     return (results || []).map((r) => this._rowToFile(r));
   }
 
@@ -673,6 +716,7 @@ export class D1MetaStore {
     if (patch.poolId !== undefined) push('pool_id', (typeof patch.poolId === 'string' && patch.poolId) ? patch.poolId : null);
     if (patch.deletedAt !== undefined) push('deleted_at', isoToMs(patch.deletedAt));
     if (patch.pinned !== undefined) push('pinned', patch.pinned ? 1 : 0);
+    if (patch.contentRevision !== undefined) push('content_revision', patch.contentRevision);
     if (patch.note !== undefined) push('note', typeof patch.note === 'string' ? patch.note.slice(0, 200) : '');
     if (patch.ownerId !== undefined) push('owner_id', (typeof patch.ownerId === 'string' && patch.ownerId) ? patch.ownerId : null);
     if (!sets.length) return this.getFile(id);
@@ -1147,7 +1191,7 @@ export class D1MetaStore {
     return next;
   }
   async deleteStoragePool(id) {
-    const out = await this.db.prepare('DELETE FROM storage_pools WHERE id = ?').bind(String(id)).run();
+    const out = await this.db.prepare("DELETE FROM storage_pools WHERE id = ? AND NOT EXISTS (SELECT 1 FROM files WHERE pool_id = ?) AND NOT EXISTS (SELECT 1 FROM chunk_uploads WHERE pool_id = ? AND (completed_at IS NULL OR transfer_kind = 'single'))").bind(String(id)).run();
     return (out.meta && out.meta.changes > 0) || false;
   }
 
@@ -1249,14 +1293,16 @@ export class D1MetaStore {
       folder_id: u.folderId || null, visibility: u.visibility || 'public',
       expires_hours: u.expiresHours || 0, created_at: u.createdAt || Date.now(),
       owner_id: u.ownerId || null,
+      file_id: u.fileId || null,
+      transfer_kind: u.transferKind || 'proxy',
       pool_id: (typeof u.poolId === 'string' && u.poolId) ? u.poolId : null,
     });
     const row = await this.db.prepare(
-      'INSERT INTO chunk_uploads (upload_id, r2_upload_id, storage_key, name, size, total, received, storage, folder_id, visibility, expires_hours, created_at, pool_id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(upload_id) DO NOTHING RETURNING *',
+      'INSERT INTO chunk_uploads (upload_id, r2_upload_id, storage_key, name, size, total, received, storage, folder_id, visibility, expires_hours, created_at, pool_id, owner_id, file_id, transfer_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(upload_id) DO NOTHING RETURNING *',
     ).bind(
       item.uploadId, item.r2UploadId, item.storageKey, item.name, item.size, item.total,
       JSON.stringify(item.received), item.storage, item.folderId, item.visibility,
-      item.expiresHours, item.createdAt, item.poolId, item.ownerId,
+      item.expiresHours, item.createdAt, item.poolId, item.ownerId, item.fileId, item.transferKind,
     ).first();
     return row ? this._rowToChunk(row) : this.getChunkUpload(item.uploadId);
   }
@@ -1266,6 +1312,20 @@ export class D1MetaStore {
       'UPDATE chunk_uploads SET file_id = COALESCE(file_id, ?), touched_at = ? WHERE upload_id = ? AND COALESCE(touched_at, 0) >= 0 RETURNING *',
     ).bind(newId(), Date.now(), uploadId).first();
     return this._rowToChunk(row);
+  }
+
+  async cancelChunkUpload(uploadId) {
+    const result = await this.db.prepare(
+      'UPDATE chunk_uploads SET touched_at = ? WHERE upload_id = ? AND completed_at IS NULL AND COALESCE(touched_at, 0) >= 0',
+    ).bind(-(Date.now() - 5 * 60 * 1000 - 1), uploadId).run();
+    return result.meta.changes > 0;
+  }
+
+  async poolHasStoredOrPendingFiles(poolId) {
+    const row = await this.db.prepare(
+      "SELECT 1 AS busy WHERE EXISTS (SELECT 1 FROM files WHERE pool_id = ?) OR EXISTS (SELECT 1 FROM chunk_uploads WHERE pool_id = ? AND (completed_at IS NULL OR transfer_kind = 'single'))",
+    ).bind(poolId, poolId).first();
+    return !!row;
   }
 
   async claimStaleChunkUpload(uploadId, cutoff, retryBefore) {
@@ -1289,9 +1349,7 @@ export class D1MetaStore {
     return (results || []).map((row) => row.upload_id);
   }
 
-  async writeChunkPart(uploadId, index, buf, storageOverride) {
-    const drv = storageOverride || this.r2;
-    if (!drv) throw new Error('R2 storage is required for chunk uploads on CF');
+  async prepareChunkObject(uploadId, drv) {
     let meta = await this.touchChunkUpload(uploadId);
     if (!meta || meta.completedAt) return meta;
     if (!meta.r2UploadId) {
@@ -1303,9 +1361,21 @@ export class D1MetaStore {
       ).bind(multipartId, key, uploadId).first();
       if (!row) await drv.abortMultipartUpload(multipartId, key);
       meta = row ? this._rowToChunk(row) : await this.getChunkUpload(uploadId);
-      if (!meta || meta.completedAt) return meta;
+      if (!meta || meta.touchedAt < 0) return null;
+      if (meta.completedAt) return meta;
     }
+    return meta;
+  }
+
+  async writeChunkPart(uploadId, index, buf, storageOverride) {
+    const drv = storageOverride || this.r2;
+    const meta = await this.prepareChunkObject(uploadId, drv);
+    if (!meta || meta.completedAt) return meta;
     const { etag } = await drv.uploadPart(meta.r2UploadId, meta.storageKey, index + 1, buf);
+    return this.recordChunkPart(uploadId, index, etag);
+  }
+
+  async recordChunkPart(uploadId, index, etag) {
     // Keep parts written by other requests. Older rows can contain bare numeric indices.
     const row = await this.db.prepare(
       `UPDATE chunk_uploads
@@ -1374,6 +1444,8 @@ export class D1MetaStore {
       const parsed = JSON.parse(r.last_file_ids || '[]');
       if (Array.isArray(parsed)) lastFileIds = parsed.filter((x) => typeof x === 'string' && x);
     } catch { lastFileIds = []; }
+    let pendingAssets = {};
+    try { pendingAssets = JSON.parse(r.pending_assets || '{}') || {}; } catch {}
     return {
       id: r.id,
       repo: r.repo,
@@ -1384,6 +1456,7 @@ export class D1MetaStore {
       replaceOld: r.replace_old === 1,
       enabled: r.enabled !== 0,
       lastTag: r.last_tag || '',
+      pendingAssets,
       lastFileIds,
       lastCheckedAt: msToIso(r.last_checked_at),
       lastError: r.last_error || '',
@@ -1419,6 +1492,18 @@ export class D1MetaStore {
     ).run();
     return this.getGithubWatch(w.id);
   }
+  async claimGithubWatch(id, now, until) {
+    const row = await this.db.prepare(
+      'UPDATE github_watches SET checking_until = ? WHERE id = ? AND (checking_until IS NULL OR checking_until <= ?) RETURNING *',
+    ).bind(until, id, now).first();
+    return this._rowToGithubWatch(row);
+  }
+
+  async releaseGithubWatch(id, until) {
+    await this.db.prepare('UPDATE github_watches SET checking_until = NULL WHERE id = ? AND checking_until = ?')
+      .bind(id, until).run();
+  }
+
   async updateGithubWatch(id, patch) {
     if (!patch || typeof patch !== 'object') return this.getGithubWatch(id);
     const sets = [];
@@ -1431,6 +1516,7 @@ export class D1MetaStore {
     if (patch.visibility !== undefined) push('visibility', patch.visibility === 'private' ? 'private' : 'public');
     if (patch.replaceOld !== undefined) push('replace_old', patch.replaceOld ? 1 : 0);
     if (patch.enabled !== undefined) push('enabled', patch.enabled ? 1 : 0);
+    if (patch.pendingAssets !== undefined) push('pending_assets', JSON.stringify(patch.pendingAssets));
     if (patch.lastTag !== undefined) push('last_tag', String(patch.lastTag || ''));
     if (patch.lastFileIds !== undefined) push('last_file_ids', JSON.stringify(Array.isArray(patch.lastFileIds) ? patch.lastFileIds : []));
     if (patch.lastCheckedAt !== undefined) push('last_checked_at', typeof patch.lastCheckedAt === 'number' ? patch.lastCheckedAt : isoToMs(patch.lastCheckedAt));

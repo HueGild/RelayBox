@@ -22,8 +22,10 @@ export function thumbCacheKey(origin, id) {
   return new Request(`${origin}/thumb/${encodeURIComponent(id)}`, { method: 'GET' });
 }
 
-export function mediaCacheKey(origin, id) {
-  return new Request(`${origin}/f/${encodeURIComponent(id)}`, { method: 'GET' });
+export function mediaCacheKey(origin, id, revision = '') {
+  const url = new URL(`/f/${encodeURIComponent(id)}`, origin);
+  if (revision) url.searchParams.set('revision', revision);
+  return new Request(url, { method: 'GET' });
 }
 
 export function runBackground(c, promise) {
@@ -85,6 +87,7 @@ export async function purgeEdgeCacheForFiles(deps, c, ids) {
 export function withCacheHeader(res, statusValue) {
   const headers = new Headers(res.headers);
   headers.set('X-RelayBox-Cache', statusValue);
+  headers.set('Cache-Control', 'private, no-cache');
   return new Response(res.body, {
     status: res.status,
     statusText: res.statusText,
@@ -101,4 +104,8 @@ export function computePublicEdgeTtl(expiresAt, defaultTtlSec = 86400, maxExpiri
   const remainSec = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
   if (!Number.isFinite(remainSec) || remainSec <= 10) return 0;
   return Math.min(maxExpiringTtlSec, remainSec);
+}
+
+export function fileETag(item) {
+  return `"f-${item.id}-${item.contentRevision || Date.parse(item.uploadedAt || '') || 'legacy'}-${item.size}"`;
 }

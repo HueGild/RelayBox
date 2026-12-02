@@ -42,7 +42,7 @@
 
 ### 1. 多存储池与双传输模式
 - **零门槛内置 R2 中转模式**：开箱即用，无需配置任何 S3 API 密钥或桶 CORS，校园网/弱网环境也能稳定上传与外链访问。
-- **直传与分片续传**：预签名模式下，默认不超过 100 MiB 的文件可由浏览器直传存储桶。超过分片阈值的文件经 Worker 分片中转并支持续传，默认单文件上限为 5 GiB，可通过 `MAX_UPLOAD_SIZE` 调整。
+- **直传与分片续传**：预签名模式下，默认不超过 100 MiB 的文件可由浏览器直传存储桶。超过分片阈值的文件可续传，默认经 Worker 分片中转，也可开启浏览器分片直传。默认单文件上限为 5 GiB，可通过 `MAX_UPLOAD_SIZE` 调整。
 - **动态外部 S3 / R2 存储池**：后台网页随时挂载任意外部 Cloudflare R2、Backblaze B2、MinIO 等 S3 兼容桶（密钥 AES-GCM 加密存库），支持配置自定义 `publicDomain` 公开域名 302 预览直出，以及单文件/整池流式跨池迁移。
 
 ### 2. 子账号与临时测试号（v3.8.0）
@@ -155,6 +155,7 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 | :--- | :--- | :---: | :--- | :--- |
 | `UPLOAD_PASSWORD` | Secret | **必填** | — | 主管理员登录密码。未配置独立加密密钥时也用于旧版加密 |
 | `RELAYBOX_DATA_KEY` | Secret | 选填 | — | 独立凭据加密密钥，启用后可按下节迁移并独立轮换管理员密码 |
+| `RELAYBOX_DIRECT_MULTIPART` | Var | 选填 | `false` | 设为 `true` 后，预签名模式允许浏览器分片直传 |
 | `MAX_UPLOAD_SIZE` | Var | 选填 | `5368709120` (5 GB) | 单文件上传大小上限（字节） |
 | `R2_BUCKET` | Var | 选填 | `relaybox` | 内置 R2 桶名（仅预签名模式需要与实际桶名一致） |
 | `R2_ACCESS_KEY_ID` | Secret | 选填 | — | R2 S3 API Access Key ID（仅开启预签名直传时需要） |
@@ -162,6 +163,13 @@ curl -X POST "https://你的域名/api/raw-upload?filename=test.png&visibility=p
 | `R2_ACCOUNT_ID` | Secret | 选填 | — | Cloudflare Account ID（仅开启预签名直传时需要） |
 
 ---
+
+## 升级与传输配置
+
+- 已有部署先应用 D1 迁移 `0010_audit_followups.sql`，再发布新版 Worker。`npm run deploy` 会按这个顺序执行。升级前签发且未登记的单请求直传需要重新上传。
+- 若要启用浏览器分片直传，先在预签名模式下配好 R2 S3 权限，把站点域名加入桶 CORS 的 `AllowedOrigins`，允许 `PUT` 和请求使用的标头（如 `Content-Type`），并将 `ETag` 加到 `ExposeHeaders`。确认后设置 `RELAYBOX_DIRECT_MULTIPART=true`。浏览器直传出错或读不到 `ETag` 时，客户端会使用同一个分片任务回退到 Worker 中转。
+- 改为私密或撤销分享后，后续 RelayBox 文件请求会重新检查权限。已经签发的 R2 下载链接在各自到期前仍有效。对已配置公开域名的存储池，公开桶地址及其缓存由该域名管理。
+- 限次分享按服务端放行的文件下载计数。打包前可以选择文件，浏览器会把已成功获取的文件打入 ZIP，并提示其余文件的状态。
 
 ## 管理员密码轮换
 
@@ -187,7 +195,8 @@ await fetch('/api/admin/migrate-credentials', { method: 'POST' }).then(r => r.js
 │   ├── 0006_sub_accounts.sql     # 子账号与临时测试号
 │   ├── 0007_token_enc.sql        # API Token 密文
 │   ├── 0008_chunk_completion.sql # 分片上传登记与清理状态
-│   └── 0009_file_integrity.sql   # 续传账号归属、防止清理与还原冲突
+│   ├── 0009_file_integrity.sql   # 续传账号归属、防止清理与还原冲突
+│   └── 0010_audit_followups.sql  # 内容版本、直传登记和 Release 重试
 ├── public/
 │   ├── index.html                # 单文件 SPA + PWA 前端
 │   ├── jszip.min.js              # 浏览器端打包下载依赖
@@ -227,6 +236,7 @@ await fetch('/api/admin/migrate-credentials', { method: 'POST' }).then(r => r.js
 ```sh
 npm ci
 npm test
+npm run test:worker  # Wrangler 本地 D1/R2 集成测试
 ```
 
 ---

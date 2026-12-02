@@ -26,7 +26,8 @@ CREATE TABLE files (
   note TEXT NOT NULL DEFAULT '',
   owner_id TEXT DEFAULT NULL,
   purge_after INTEGER,
-  purge_attempts INTEGER NOT NULL DEFAULT 0
+  purge_attempts INTEGER NOT NULL DEFAULT 0,
+  content_revision TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_files_purge_after ON files(purge_after) WHERE purge_after IS NOT NULL;
 CREATE INDEX idx_files_folder ON files(folder_id);
@@ -136,9 +137,11 @@ CREATE TABLE chunk_uploads (
   file_id TEXT,
   completed_at INTEGER,
   touched_at INTEGER,
-  owner_id TEXT
+  owner_id TEXT,
+  transfer_kind TEXT NOT NULL DEFAULT 'proxy'
 );
 CREATE INDEX idx_chunks_created ON chunk_uploads(created_at);
+CREATE INDEX idx_chunks_pool ON chunk_uploads(pool_id);
 
 -- Runtime settings (v3.1.6: e.g. r2_transfer_mode = 'presign' | 'proxy')
 CREATE TABLE settings (
@@ -192,7 +195,9 @@ CREATE TABLE github_watches (
   last_file_ids TEXT NOT NULL DEFAULT '[]',
   last_checked_at INTEGER,
   last_error TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  pending_assets TEXT NOT NULL DEFAULT '{}',
+  checking_until INTEGER
 );
 CREATE INDEX idx_gh_watches_enabled ON github_watches(enabled, last_checked_at);
 

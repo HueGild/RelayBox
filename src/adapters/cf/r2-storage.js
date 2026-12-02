@@ -181,12 +181,12 @@ export class R2Storage {
     await this.binding.delete(key);
   }
 
-  async copy(srcKey, dstKey) {
+  async copy(srcKey, dstKey, contentType) {
     this._needBinding();
     const obj = await this.binding.get(srcKey);
     if (!obj) throw new Error('copy source not found: ' + srcKey);
     await this.binding.put(dstKey, obj.body, {
-      httpMetadata: obj.httpMetadata ? { contentType: obj.httpMetadata.contentType } : undefined,
+      httpMetadata: { contentType: contentType || obj.httpMetadata?.contentType || 'application/octet-stream' },
     });
   }
 

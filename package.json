@@ -13,6 +13,7 @@
   "license": "MIT",
   "name": "relaybox",
   "scripts": {
+    "test:worker": "node test/worker-smoke.mjs",
     "deploy:cf": "wrangler deploy",
     "test": "node v340-verify.mjs && node test-batch1-d1.js && node test-v380-users.mjs && node test-v390-media.mjs && node --test test-storage-reliability.mjs",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"

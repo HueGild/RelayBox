@@ -2,7 +2,7 @@
 // visibility / expiry / delete). v3.8.0: sub-account subtree sandboxing & permissions.
 
 import { readJsonBody, folderIdOf, folderPath, folderVisibleByCountMap, isExpired, kindOf, safeName, extOf, keyOf, parseExpiresHours, expiresAtOf, parseRange, MIME, R2_FREE_BYTES, log } from '../lib/util.js';
-import { originOf, mediaCacheKey, matchEdgeCache, putEdgeCache, purgeEdgeCacheForFile, purgeEdgeCacheForFiles, withCacheHeader, computePublicEdgeTtl } from '../lib/edge-cache.js';
+import { originOf, mediaCacheKey, matchEdgeCache, putEdgeCache, purgeEdgeCacheForFile, purgeEdgeCacheForFiles, withCacheHeader, computePublicEdgeTtl, fileETag } from '../lib/edge-cache.js';
 import { getAuthContext, assertFolderInSubtree, auditUserPrefix, authOrPassword, authFail, clientMeta } from '../lib/auth.js';
 import { notifyShareConsumed } from '../lib/notify.js';
 import { recordAudit } from '../lib/audit.js';
@@ -155,6 +155,18 @@ export function registerFiles(app) {
       }
     }
 
+    if (c.req.query('view') === 'page' && limit && typeof deps.meta.getDirectoryPage === 'function') {
+      const page = await deps.meta.getDirectoryPage(folderId, { authed, limit, offset, sort });
+      const [shares, pools] = await Promise.all([
+        authed ? deps.meta.listFileSharesForPage(page.files.map(file => file.id)) : [],
+        deps.meta.listStoragePools(),
+      ]);
+      const shareByFile = new Map(shares.filter(share => !isExpired(share)).map(share => [share.fileId, share.token]));
+      const poolNames = new Map(pools.map(pool => [pool.id, pool.name]));
+      const files = page.files.map(file => mapFile(file, shareByFile.get(file.id), isAdmin, poolNames));
+      return c.json({ ...page, ok: true, files, folderId, limit, offset });
+    }
+
     let folders, visible, folderStats, fileCountByFolder, trashStats, poolUsageMap = null;
     const transferPromise = getTransferModeState(deps);
     if (typeof deps.meta.getDirListingBundle === 'function') {
@@ -287,9 +299,20 @@ export function registerFiles(app) {
     const isAdmin = authCtx.isAdmin;
     const subUser = authCtx.user;
 
+    const inFolder = c.req.query('scope') === 'folder';
+    const folderId = inFolder ? (c.req.query('folderId') || subUser?.rootFolderId || null) : undefined;
+    if (inFolder && subUser && !(await assertFolderInSubtree(deps, folderId, subUser.rootFolderId))) {
+      return c.json({ ok: false, error: '无权搜索该目录' }, 403);
+    }
+    const kind = c.req.query('kind') || '';
+    const poolId = (c.req.query('poolId') || '').trim();
+    const minBytes = Number(c.req.query('minBytes') || 0);
+    if (!['', 'image', 'video', 'audio', 'file'].includes(kind) || !Number.isSafeInteger(minBytes) || minBytes < 0) {
+      return c.json({ ok: false, error: '搜索筛选参数无效' }, 400);
+    }
     let subtreeIds = null;
     let subtreeSet = null;
-    if (subUser) {
+    if (subUser && !inFolder) {
       if (typeof deps.meta.getFolderSubtreeIds === 'function') {
         subtreeIds = await deps.meta.getFolderSubtreeIds(subUser.rootFolderId);
       } else {
@@ -306,15 +329,16 @@ export function registerFiles(app) {
     const [folders, fileCountByFolder, matched] = await Promise.all([
       deps.meta.listFolders(),
       deps.meta.getFolderFileCounts({ authed }),
-      deps.meta.searchFiles(q, { authed, ...(subtreeIds ? { folderIds: subtreeIds } : {}) }),
+      deps.meta.searchFiles(q, { authed, folderId, kind, poolId, minBytes, ...(subtreeIds ? { folderIds: subtreeIds } : {}) }),
     ]);
     const matchedRawFolders = folders.filter((fd) => {
-      if (!fd.name.toLowerCase().includes(q)) return false;
-      if (subUser) return subtreeSet.has(fd.id) && fd.id !== subUser.rootFolderId;
+      if (kind || minBytes || poolId || !fd.name.toLowerCase().includes(q)) return false;
+      if (inFolder && (fd.parentId || null) !== folderId) return false;
+      if (subUser) return inFolder || (subtreeSet.has(fd.id) && fd.id !== subUser.rootFolderId);
       return authed || folderVisibleByCountMap(folders, fileCountByFolder, fd.id);
     });
     const [poolSummary, shareMaps] = await Promise.all([
-      buildPoolSummaries(deps, null, { authed: isAdmin, includeAdminMeta: false }),
+      buildPoolSummaries(deps, [], { authed: isAdmin, includeAdminMeta: false }),
       buildShareMaps(deps, matched, matchedRawFolders, authed),
     ]);
     const files = matched.map((f) => {
@@ -346,21 +370,6 @@ export function registerFiles(app) {
     const shareToken = c.req.query('share') || '';
     const shareCode = c.req.query('code') || '';
     const range = parseRange(c.req.header('Range'));
-    const origin = originOf(c, deps);
-    const cacheKey = (!forceDownload && !shareToken && !range && origin) ? mediaCacheKey(origin, id) : null;
-    if (cacheKey) {
-      const cached = await matchEdgeCache(deps, cacheKey);
-      if (cached) {
-        const inm = (c.req.header('If-None-Match') || '').trim();
-        const cachedEtag = (cached.headers.get('ETag') || '').trim();
-        if (inm && cachedEtag && (inm === cachedEtag || inm === `W/${cachedEtag}`)) {
-          const h304 = new Headers(cached.headers);
-          h304.set('X-RelayBox-Cache', 'HIT');
-          return new Response(null, { status: 304, headers: h304 });
-        }
-        return withCacheHeader(cached, 'HIT');
-      }
-    }
     const item = await deps.meta.getFile(id);
     if (!item || item.deletedAt) return c.json({ ok: false, error: '文件不存在' }, 404);
     if (isExpired(item)) return c.json({ ok: false, error: '文件已过期' }, 404);
@@ -390,22 +399,23 @@ export function registerFiles(app) {
     const resolved = await resolveStorageForFile(deps, item);
     if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 503);
 
-    const isImmutableMedia = item.kind === 'image' || item.kind === 'video' || item.kind === 'audio';
     const isPrivate = item.visibility !== 'public';
-    const edgeTtl = (!isPrivate && !forceDownload && !shareToken)
-      ? computePublicEdgeTtl(item.expiresAt, isImmutableMedia ? 31536000 : 86400, 3600)
-      : 0;
-    const cacheControl = (forceDownload || shareToken)
-      ? 'private, no-store'
-      : !isPrivate
-        ? (!item.expiresAt
-          ? (isImmutableMedia ? 'public, max-age=31536000, immutable' : 'public, max-age=86400')
-          : (edgeTtl > 0 ? `public, max-age=${edgeTtl}` : 'private, no-store'))
-        : isImmutableMedia
-          ? 'private, max-age=3600'
-          : 'private, no-store';
-    const vary = (isPrivate && !forceDownload && !shareToken) ? 'Cookie' : '';
-    const mediaEtag = (isImmutableMedia && !forceDownload && !shareToken) ? `"f-${item.id}-${item.size}"` : '';
+    const cacheControl = forceDownload || shareToken ? 'private, no-store' : 'private, no-cache';
+    const vary = isPrivate ? 'Cookie' : '';
+    const mediaEtag = !forceDownload && !shareToken ? fileETag(item) : '';
+    const origin = originOf(c, deps);
+    const edgeTtl = !isPrivate && mediaEtag && !range ? computePublicEdgeTtl(item.expiresAt, 300, 300) : 0;
+    const cacheKey = origin && edgeTtl ? mediaCacheKey(origin, id, mediaEtag) : null;
+    if (cacheKey) {
+      const cached = await matchEdgeCache(deps, cacheKey);
+      if (cached) {
+        const inm = (c.req.header('If-None-Match') || '').trim();
+        if (inm === mediaEtag || inm === `W/${mediaEtag}`) {
+          return new Response(null, { status: 304, headers: { 'Cache-Control': cacheControl, ETag: mediaEtag } });
+        }
+        return withCacheHeader(cached, 'HIT');
+      }
+    }
     if (mediaEtag && !range && (resolved.mode === 'proxy' || resolved.mode === 'local')) {
       const inm = (c.req.header('If-None-Match') || '').trim();
       if (inm && (inm === mediaEtag || inm === `W/${mediaEtag}`)) {
@@ -424,15 +434,19 @@ export function registerFiles(app) {
         disposition,
         cacheControl,
         allowPublicRedirect,
+        expiresIn: 300,
         ...(vary ? { vary } : {}),
         ...(mediaEtag ? { etag: mediaEtag } : {}),
       });
       if (!res) return c.json({ ok: false, error: '文件不存在' }, 404);
-      if (forceDownload && res.status !== 416) {
+      if (forceDownload && (res.ok || res.status === 302 || res.status === 307)) {
+        const consumed = await consumeShare(deps, c, shareToken, item);
+        if (!consumed.ok) {
+          await res.body?.cancel().catch(() => {});
+          return c.json({ ok: false, error: '分享下载次数已用完' }, 410);
+        }
         const incOk = await deps.meta.incrementDownloads(id);
         if (incOk === false) log('warn: failed to increment downloads for', id);
-        const consumed = await consumeShare(deps, c, shareToken, item);
-        if (!consumed.ok) return c.json({ ok: false, error: '分享下载次数已用完' }, 410);
       }
       let finalRes = res;
       const extLower = (item.ext || '').toLowerCase();
@@ -445,9 +459,17 @@ export function registerFiles(app) {
           headers: h,
         });
       }
-      if (cacheKey && finalRes.status === 200 && !isPrivate && edgeTtl > 0) {
-        putEdgeCache(deps, c, cacheKey, finalRes);
+      if (cacheKey && finalRes.status === 200) {
+        const headers = new Headers(finalRes.headers);
+        headers.set('Cache-Control', `public, max-age=${edgeTtl}`);
+        const cacheResponse = new Response(finalRes.clone().body, { status: finalRes.status, headers });
+        putEdgeCache(deps, c, cacheKey, cacheResponse);
         return withCacheHeader(finalRes, 'MISS');
+      }
+      if (finalRes.status >= 300 && finalRes.status < 400) {
+        const headers = new Headers(finalRes.headers);
+        headers.set('Cache-Control', 'private, no-store');
+        return new Response(finalRes.body, { status: finalRes.status, headers });
       }
       return finalRes;
     } catch (e) {

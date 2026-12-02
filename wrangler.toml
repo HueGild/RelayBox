@@ -32,6 +32,8 @@ migrations_dir = "migrations"
 [vars]
 MAX_UPLOAD_SIZE = "5368709120"
 R2_BUCKET = "relaybox"
+# Set to "true" after configuring bucket CORS to expose ETag.
+# RELAYBOX_DIRECT_MULTIPART = "true"
 
 # Expiry + stale-chunk cleanup every 5 minutes.
 [triggers]

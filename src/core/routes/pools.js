@@ -363,7 +363,11 @@ export function registerPools(app) {
     if (poolStat.trashCount > 0) {
       return c.json({ ok: false, error: `该存储池在回收站中还有 ${poolStat.trashCount} 个文件，请先清空回收站或还原后再移除存储池` }, 400);
     }
-    await deps.meta.deleteStoragePool(id);
+    if (await deps.meta.poolHasStoredOrPendingFiles(id)) {
+      return c.json({ ok: false, error: '存储池仍有待清理的文件或上传任务' }, 409);
+    }
+    const removed = await deps.meta.deleteStoragePool(id);
+    if (!removed) return c.json({ ok: false, error: '存储池状态已更改，请刷新后重试' }, 409);
     await recordAudit(deps, c, 'pool_delete', existing.name || id, '删除外部存储池');
     log('storage pool deleted:', id);
     const summary = await buildPoolSummaries(deps, usageMap, { authed: true, includeAdminMeta: true });

@@ -33,6 +33,7 @@ function buildDeps(env) {
       dataEncryptionKey: env.RELAYBOX_DATA_KEY?.trim() || '',
       legacyEncryptionKey: env.RELAYBOX_LEGACY_KEY || '',
       maxUploadSize,
+      directMultipart: env.RELAYBOX_DIRECT_MULTIPART === 'true',
       // CF 上传策略：直传模式 100MB 以下预签名直传；中转模式 20MB 以下 Worker 绑定直传；超出均按 20MB 分片。
       chunkUploadThreshold: 100 * 1024 * 1024,
       proxyChunkUploadThreshold: 20 * 1024 * 1024,

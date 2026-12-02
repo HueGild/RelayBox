@@ -413,7 +413,7 @@ export function registerTextTools(app) {
       return c.json({ ok: false, error: '保存文件失败：' + ((e && e.message) || '未知错误') }, 500);
     }
 
-    const updated = await deps.meta.updateFile(id, { size: bytes.byteLength });
+    const updated = await deps.meta.updateFile(id, { size: bytes.byteLength, contentRevision: crypto.randomUUID() });
     await purgeEdgeCacheForFile(deps, c, id);
     log('edited text file:', item.name, bytes.byteLength + 'B');
     c.header('Cache-Control', 'no-store');

@@ -1,6 +1,6 @@
 // RelayBox core lib — expiry + 7-day trash + stale-chunk + expired-user-session cleanup (v3.8.0).
 
-import { log, CHUNK_TTL_MS } from './util.js';
+import { log, CHUNK_TTL_MS, keyOf } from './util.js';
 import { resolveStorageForFile, buildPoolSummaries } from '../routes/pools.js';
 import { trashTtlMsOf, purgeFilePermanently } from '../routes/trash.js';
 import { maybeSendDailyReport } from './notify.js';
@@ -47,11 +47,15 @@ export async function cleanupChunks(deps) {
       try {
         const task = await deps.meta.claimStaleChunkUpload(uploadId, cutoff, retryBefore);
         if (!task) continue;
-        if (!task.completedAt && task.r2UploadId && task.storageKey) {
+        const single = task.transferKind === 'single';
+        if (task.storageKey && (single || !task.completedAt)) {
           const resolved = await resolveStorageForFile(deps, task);
           if (!resolved.ok) throw new Error(resolved.error);
-          await resolved.driver.abortMultipartUpload(task.r2UploadId, task.storageKey);
+          if (task.r2UploadId) await resolved.driver.abortMultipartUpload(task.r2UploadId, task.storageKey);
           await resolved.driver.delete(task.storageKey);
+          if (single && !task.completedAt && task.fileId) {
+            await resolved.driver.delete(keyOf(task.fileId, task.name));
+          }
         }
         await deps.meta.deleteChunkUpload(uploadId);
       } catch (error) {

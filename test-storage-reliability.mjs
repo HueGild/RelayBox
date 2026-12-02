@@ -7,6 +7,7 @@ import { D1MetaStore } from './src/adapters/cf/d1-meta.js';
 import { createApp } from './src/core/app.js';
 import { cleanupChunks, cleanupExpired } from './src/core/lib/cleanup.js';
 import { decryptSecret, encryptSecret } from './src/core/lib/crypto.js';
+import { runSingleGithubWatch } from './src/core/routes/github.js';
 
 class TestD1 {
   constructor(t) {
@@ -114,7 +115,7 @@ function fixture(t, uploadPassword = 'local-test-password') {
     assert.equal(result.status, 200);
     return result.headers.get('Set-Cookie').split(';')[0];
   };
-  return { db, meta, deps, objects, r2, json, addChunkUpload, logIn };
+  return { app, db, meta, deps, objects, r2, json, addChunkUpload, logIn };
 }
 
 test('an unconfigured or blank admin password fails closed', async (t) => {
@@ -250,6 +251,24 @@ test('ZIP preserves every file and reserved names with numeric suffixes', async 
   assert.equal(packed.get('files/a(1).txt'), '2');
   assert.ok(packed.has('files/a(2).txt'));
   assert.ok(packed.has('files/.env(1)'));
+
+  packed.clear();
+  const messages = [];
+  const partialContext = {
+    ...context,
+    entries: entries.slice(0, 2),
+    fetch: async url => url === '1' ? { ok: false, status: 410 } : { ok: true, blob: async () => url },
+    messages,
+  };
+  assert.equal(await vm.runInNewContext(source + `
+    downloadFilesAsZip(entries, 'files', {
+      allowPartial: true, concurrency: 1, onProgress() {},
+      onDone(message) { messages.push(message); },
+      onError(message) { messages.push(message); },
+    })
+  `, partialContext), true);
+  assert.deepEqual([...packed.keys()], ['files/a.txt']);
+  assert.match(messages.at(-1), /已保存 1 个文件，1 个失败/);
 });
 
 test('resuming uses the same folder, pool, visibility and expiry', async (t) => {
@@ -356,4 +375,129 @@ test('expiry cleanup caps the number of objects per tick', async (t) => {
   assert.equal(objects.size, 3);
   await cleanupExpired(deps);
   assert.equal(objects.size, 0);
+});
+
+test('single presign records destination, retries the same registration and removes staging', async (t) => {
+  const { db, deps, meta, objects, r2, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  await meta.createFolder({ id: 'target', name: 'target', createdAt: new Date().toISOString() });
+  r2.presignedPutUrl = async key => 'https://test.invalid/' + key;
+  r2.copy = async (from, to) => objects.set(to, { ...objects.get(from) });
+  const request = await json('/api/upload-url', { name: 'a.bin', size: 4, folderId: 'target', visibility: 'private' }, { cookie });
+  assert.equal(request.status, 200);
+  const upload = await request.json();
+  const task = await meta.getChunkUpload(upload.id);
+  assert.equal(task.folderId, 'target');
+  assert.ok(upload.key.startsWith('staging/'));
+  objects.set(upload.key, { size: 4 });
+  const finish = () => json('/api/upload-complete', { id: upload.id, key: upload.key, visibility: 'public', folderId: 'different' }, { cookie });
+
+  db.failNextFileInsert = true;
+  assert.equal((await finish()).status, 500);
+  const result = await (await finish()).json();
+  assert.equal(result.file.folderId, 'target');
+  assert.equal(result.file.visibility, 'private');
+  assert.equal((await (await finish()).json()).file.id, result.file.id);
+  db.sqlite.prepare('UPDATE chunk_uploads SET touched_at = ? WHERE upload_id = ?').run(Date.now() - 25 * 3600_000, upload.id);
+  await cleanupChunks(deps);
+  assert.ok(objects.has(result.file.storageKey));
+  assert.equal(objects.has(upload.key), false);
+});
+
+test('collection presign retries without double-counting the last slot', async (t) => {
+  const { db, meta, objects, r2, json } = fixture(t);
+  r2.presignEnabled = true;
+  r2.presignedPutUrl = async key => 'https://test.invalid/' + key;
+  r2.copy = async (from, to) => objects.set(to, { ...objects.get(from) });
+  await meta.createDropLink({ token: 'inbox', maxFiles: 1, maxFileSize: 1024 });
+  const upload = await (await json('/api/drop/inbox/upload-url', { name: 'a.txt', size: 4 })).json();
+  assert.ok(upload.ok);
+  objects.set(upload.key, { size: 4 });
+  const finish = () => json('/api/drop/inbox/upload-complete', { id: upload.id, key: upload.key });
+
+  db.failNextFileInsert = true;
+  assert.equal((await finish()).status, 500);
+  assert.equal((await meta.getDropLink('inbox')).usedFiles, 0);
+  const receipt = await (await finish()).json();
+  assert.equal(receipt.usedFiles, 1);
+  assert.ok(Number.isFinite(Date.parse(receipt.file.uploadedAt)));
+  assert.deepEqual(await (await finish()).json(), receipt);
+});
+
+test('multipart sign, record and cancel stay on the existing upload task', async (t) => {
+  const { app, deps, meta, r2, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  deps.config.chunkSize = 4;
+  r2.presignEnabled = true;
+  r2.createMultipartUpload = async () => 'multipart-id';
+  r2.presignedPartUrl = async (_id, _key, part) => 'https://test.invalid/' + part;
+  const query = new URLSearchParams({ uploadId: 'direct-test', index: '0', total: '1', size: '4', name: 'a.txt' });
+  const path = '/api/upload/chunk?' + query;
+  assert.equal((await json(path + '&phase=sign', {}, { cookie })).status, 501);
+  deps.config.directMultipart = true;
+  assert.equal((await (await json(path + '&phase=sign', {}, { cookie })).json()).url, 'https://test.invalid/1');
+  const r = await app.request(path + '&phase=record', {
+    method: 'POST', headers: { Cookie: cookie, 'X-RelayBox-Part-ETag': '"test-etag"' },
+  });
+  assert.equal(r.status, 200);
+  assert.equal((await meta.getChunkUpload('direct-test')).received[0].etag, 'test-etag');
+  assert.equal((await json(path + '&phase=cancel', {}, { cookie })).status, 200);
+  assert.equal((await json(path + '&phase=sign', {}, { cookie })).status, 409);
+  await cleanupChunks(deps);
+  assert.equal(await meta.getChunkUpload('direct-test'), null);
+});
+
+test('Release watcher keeps the old release until missing assets are retried', async (t) => {
+  const { deps, meta, r2 } = fixture(t);
+  const repo = 'demo-owner/demo-repo';
+  const requested = new Map();
+  const assets = ['one.bin', 'two.bin'].map((name, index) => ({
+    id: index + 1, name, size: 3, browser_download_url: 'https://github.com/' + repo + '/releases/download/v2/' + name,
+  }));
+  r2.put = async () => {};
+  deps.fetch = async url => {
+    if (url.startsWith('https://api.github.com/')) return Response.json({ tag_name: 'v2', assets });
+    requested.set(url, (requested.get(url) || 0) + 1);
+    if (url.endsWith('/two.bin') && requested.get(url) === 1) return new Response(null, { status: 503 });
+    return new Response('123', { headers: { 'Content-Length': '3' } });
+  };
+  await meta.createFile({ id: 'old', name: 'old.bin', storage: 'r2', storageKey: 'old', visibility: 'private', size: 3, uploadedAt: new Date().toISOString() });
+  const watch = await meta.createGithubWatch({ id: 'watch', repo, lastTag: 'v1', lastFileIds: ['old'], replaceOld: true });
+  assert.equal((await runSingleGithubWatch(deps, watch)).ok, false);
+  const state = await meta.getGithubWatch('watch');
+  assert.equal(state.lastTag, 'v1');
+  assert.equal((await meta.getFile('old')).deletedAt, null);
+  assert.equal(Object.keys(state.pendingAssets.files).length, 1);
+  assert.equal((await runSingleGithubWatch(deps, state)).ok, true);
+  assert.ok((await meta.getFile('old')).deletedAt);
+  assert.equal((await meta.getGithubWatch('watch')).lastTag, 'v2');
+  assert.deepEqual([...requested.values()], [1, 2]);
+});
+
+test('directory continuation avoids all-site listing and preserves file response shape', async (t) => {
+  const { meta, json, logIn } = fixture(t);
+  const cookie = await logIn();
+  await meta.createFile({ id: 'one', name: 'a.bin', storage: 'r2', storageKey: 'one', visibility: 'private', size: 3, uploadedAt: new Date().toISOString() });
+  meta.getDirListingBundle = async () => { throw new Error('page should not request global aggregates'); };
+  const result = await json('/api/files?limit=1&offset=0&view=page', undefined, { cookie, method: 'GET' });
+  assert.equal(result.status, 200);
+  const page = await result.json();
+  assert.equal(page.totalFiles, 1);
+  assert.equal(page.files[0].id, 'one');
+  assert.equal(page.hasMore, false);
+});
+
+test('revoked content and thumbnails never consult old edge entries', async (t) => {
+  const { app, meta, deps, r2 } = fixture(t);
+  const current = new Date().toISOString();
+  const file = { id: 'one', name: 'one.jpg', size: 3, storage: 'r2', storageKey: 'one', visibility: 'private', uploadedAt: current };
+  await meta.createFile(file);
+  deps.cache = { async match() { throw new Error('private files must not check cache'); } };
+  r2.get = async () => { assert.fail('private file should not be returned to a visitor'); };
+  r2.getThumb = async () => { assert.fail('private thumb should not be read for a visitor'); };
+  assert.equal((await app.request('/f/one')).status, 403);
+  assert.equal((await app.request('/thumb/one')).status, 404);
+  await meta.updateFile('one', { visibility: 'public', deletedAt: current });
+  assert.equal((await app.request('/f/one')).status, 404);
+  assert.equal((await app.request('/thumb/one')).status, 404);
 });

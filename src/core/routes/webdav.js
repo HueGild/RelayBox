@@ -13,7 +13,7 @@ import {
 import { isBlocked, clientIp, clientMeta, recordFailureWithAlert } from '../lib/auth.js';
 import { buildPoolSummaries, resolveStorageForFile, resolveUploadTarget } from './pools.js';
 import { moveFileToTrash, purgeFilePermanently } from './trash.js';
-import { purgeEdgeCacheForFile } from '../lib/edge-cache.js';
+import { purgeEdgeCacheForFile, fileETag } from '../lib/edge-cache.js';
 
 const DEFAULT_WEBDAV_MAX_UPLOAD = 50 * 1024 * 1024; // 50MB single PUT limit
 const DAV_ALLOW = 'OPTIONS, PROPFIND, GET, HEAD, PUT, DELETE, MKCOL, MOVE, COPY, LOCK, UNLOCK';
@@ -449,7 +449,7 @@ export function registerWebdav(app) {
           contentType: MIME[f.ext] || 'application/octet-stream',
           lastModified: f.uploadedAt,
           createdAt: f.uploadedAt,
-          etag: `"${f.id}-${f.size}"`,
+          etag: fileETag(f),
         }));
       } else {
         const isRoot = node.type === 'root';
@@ -491,7 +491,7 @@ export function registerWebdav(app) {
               contentType: MIME[f.ext] || 'application/octet-stream',
               lastModified: f.uploadedAt,
               createdAt: f.uploadedAt,
-              etag: `"${f.id}-${f.size}"`,
+              etag: fileETag(f),
             }));
           }
         }
@@ -534,6 +534,11 @@ export function registerWebdav(app) {
 
       const item = node.file;
       const mime = MIME[item.ext] || 'application/octet-stream';
+      const etag = fileETag(item);
+      const validators = (c.req.header('If-None-Match') || '').split(',').map(value => value.trim());
+      if (validators.includes(etag) || validators.includes('W/' + etag) || validators.includes('*')) {
+        return new Response(null, { status: 304, headers: { ETag: etag, 'Cache-Control': 'private, no-cache' } });
+      }
       if (method === 'HEAD') {
         return new Response(null, {
           status: 200,
@@ -542,7 +547,7 @@ export function registerWebdav(app) {
             'Content-Length': String(item.size || 0),
             'Accept-Ranges': 'bytes',
             'Last-Modified': httpDateOf(item.uploadedAt),
-            ETag: `"${item.id}-${item.size}"`,
+            ETag: etag,
           },
         });
       }
@@ -557,6 +562,7 @@ export function registerWebdav(app) {
         contentType: mime,
         disposition: `inline; filename*=UTF-8''${encodeURIComponent(item.name)}`,
         cacheControl: 'private, no-store',
+        etag,
       });
       if (!res) return new Response('Not Found', { status: 404 });
       return res;
@@ -616,13 +622,15 @@ export function registerWebdav(app) {
         }
         const updated = await deps.meta.updateFile(existing.id, {
           size: bytes.byteLength,
+          contentRevision: crypto.randomUUID(),
           uploadedAt: new Date().toISOString(),
         });
+        if (!updated) return new Response('File state changed', { status: 409 });
         await purgeEdgeCacheForFile(deps, c, existing.id);
         log('webdav PUT overwrite:', segments.join('/'), bytes.byteLength + 'B');
         return new Response(null, {
           status: 204,
-          headers: { ETag: `"${(updated || existing).id}-${bytes.byteLength}"` },
+          headers: { ETag: fileETag(updated) },
         });
       }
 
@@ -674,7 +682,7 @@ export function registerWebdav(app) {
       log('webdav PUT created:', segments.join('/'), bytes.byteLength + 'B');
       return new Response(null, {
         status: 201,
-        headers: { ETag: `"${item.id}-${item.size}"` },
+        headers: { ETag: fileETag(item) },
       });
     }
 

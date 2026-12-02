@@ -6,6 +6,8 @@ import { getAuthContext, assertFolderInSubtree, checkUserQuota, auditUserPrefix,
 import { recordAudit } from '../lib/audit.js';
 import { BUILTIN_R2_ID, resolveUploadTarget } from './pools.js';
 
+import { transferChunk } from '../lib/upload-intent.js';
+
 export function firstMissingPart(meta) {
   const present = new Set(meta.received.filter((part) => part.etag).map((part) => part.partNumber));
   for (let index = 0; index < meta.total; index++) {
@@ -32,6 +34,7 @@ function matchesTarget(task, input, user) {
 }
 
 async function canAccessTask(deps, task, user) {
+  if (task.transferKind === 'single' || task.uploadId.startsWith('drop_')) return false;
   if (task.ownerId && task.ownerId !== (user?.id || 'admin')) return false;
   return !user || await assertFolderInSubtree(deps, task.folderId, user.rootFolderId);
 }
@@ -56,7 +59,7 @@ export function registerChunks(app) {
     const total = Number(q.total);
     const name = safeName(q.name || '');
     const size = Number(q.size);
-    if (!uploadId || !Number.isInteger(index) || index < 0 || total !== Math.ceil(size / chunkSize) || index >= total || !name || !Number.isFinite(size) || size <= 0 || size > deps.config.maxUploadSize) {
+    if (!uploadId || !Number.isInteger(index) || index < 0 || total !== Math.ceil(size / chunkSize) || index >= total || !name || !Number.isSafeInteger(size) || size <= 0 || size > deps.config.maxUploadSize) {
       return c.json({ ok: false, error: '参数不对' }, 400);
     }
     const target = requestedTarget(q, authCtx.user);
@@ -69,31 +72,6 @@ export function registerChunks(app) {
         return c.json({ ok: false, error: '已超出账号空间配额' }, 413);
       }
     }
-    const chunks = [];
-    let len = 0;
-    try {
-      const rawBody = c.req.raw.body;
-      const reader = rawBody ? rawBody.getReader() : null;
-      if (!reader) throw new Error('no body');
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        len += value.length;
-        if (len > chunkSize + 1024 * 1024) return c.json({ ok: false, error: '分片太大' }, 413);
-      }
-    } catch (e) {
-      return c.json({ ok: false, error: '读取分片失败' }, 400);
-    }
-    const buf = new Uint8Array(len);
-    let offset = 0;
-    for (const part of chunks) {
-      buf.set(part, offset);
-      offset += part.length;
-    }
-    const expect = index === total - 1 ? size - index * chunkSize : chunkSize;
-    if (buf.byteLength !== expect) return c.json({ ok: false, error: '分片大小不对' }, 400);
-
     let meta = await deps.meta.getChunkUpload(uploadId);
     const resolved = await resolveUploadTarget(deps, target.poolId, target.storage);
     if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.status || 400);
@@ -114,9 +92,8 @@ export function registerChunks(app) {
       ? resolved
       : await resolveUploadTarget(deps, meta.poolId, meta.storage);
     if (!uploadTarget.ok) return c.json({ ok: false, error: uploadTarget.error }, uploadTarget.status || 400);
-    const updated = await deps.meta.writeChunkPart(uploadId, index, buf, uploadTarget.driver);
-    if (!updated) return c.json({ ok: false, error: '上传任务不存在或已过期' }, 404);
-    return c.json({ ok: true, received: index, done: updated.received.length, total });
+    const expectedSize = index === total - 1 ? size - index * chunkSize : chunkSize;
+    return transferChunk(c, deps, meta, uploadTarget.driver, index, expectedSize);
   });
 
   app.get('/api/upload/chunk-status', async (c) => {
@@ -130,7 +107,7 @@ export function registerChunks(app) {
     }
     const uploadId = (c.req.query('uploadId') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
     const meta = uploadId ? await deps.meta.getChunkUpload(uploadId) : null;
-    if (!meta) return c.json({ ok: true, received: [], meta: null });
+    if (!meta || meta.touchedAt < 0) return c.json({ ok: true, received: [], meta: null });
     if (!(await canAccessTask(deps, meta, authCtx.user))) {
       return c.json({ ok: false, error: '无权查看该上传任务' }, 403);
     }
