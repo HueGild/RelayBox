@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- RelayBox v3.9.2 UI r38 (2026-12-03 · 简化上传、分享和管理入口) -->
+<!-- RelayBox v3.9.2 UI r39 (2026-12-03 · 桌面管理面板与菜单分组) -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -441,17 +441,11 @@
  /* 弹性下拉菜单与弹窗动效 */
  @keyframes menuPop { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
  @keyframes modalPop { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
- .sort-menu, .crumb-menu, .top-more-menu { transform-origin: top right; animation: menuPop .18s cubic-bezier(.22,1,.36,1); }
+ .sort-menu, .crumb-menu { transform-origin: top right; animation: menuPop .18s cubic-bezier(.22,1,.36,1); }
  .crumb-menu { transform-origin: top left; }
  .modal.open .card { animation: modalPop .22s cubic-bezier(.22,1,.36,1); }
 
- /* 顶栏更多菜单（手机端收纳低频入口） */
- .top-more-wrap { position: relative; display: inline-flex; align-items: center; }
- .top-more-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 48; min-width: 176px; padding: 6px; border-radius: 14px; background: var(--glass-bg-strong); border: 1px solid var(--glass-border); backdrop-filter: blur(22px) saturate(185%); -webkit-backdrop-filter: blur(22px) saturate(185%); box-shadow: 0 0 0 1px var(--glass-stroke), var(--glass-shadow); display: none; flex-direction: column; gap: 2px; }
- .top-more-menu.open { display: flex; }
- .top-more-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border-radius: 9px; background: transparent; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
- .top-more-menu button:hover { background: var(--btn-bg); }
- .top-more-menu button svg { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+ .top-more-wrap { display: inline-flex; align-items: center; }
 
  /* 自定义 Tooltip 气泡（桌面悬停 / 手机长按出文字） */
  .ui-tip { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; padding: 6px 11px; border-radius: 999px; background: rgba(15,23,42,.92); color: #F8FAFC; font-size: 12px; font-weight: 500; line-height: 1.25; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; transform: translate(-50%, 4px) scale(.94); transition: opacity .15s ease, transform .18s cubic-bezier(.22,1,.36,1); }
@@ -917,22 +911,57 @@
  .modal .card > .close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; z-index: 6; backdrop-filter: none; -webkit-backdrop-filter: none; transition: background .15s, color .15s; }
  .modal .card > .close:hover { background: var(--btn-bg); color: var(--text); }
  .modal .pool-modal-card > div:first-of-type, .modal .appear-modal-card > div:first-of-type, .modal .trash-modal-card > div:first-of-type, .modal .token-card > div:first-of-type { padding-right: 38px !important; }
- .nav-drawer-mask { display: block; position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.44); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); opacity: 0; visibility: hidden; pointer-events: none; touch-action: none; overscroll-behavior: none; transition: opacity .24s ease, visibility .24s ease; }
- .nav-drawer-mask.open { opacity: 1; visibility: visible; pointer-events: auto; }
- .top-more-menu.nav-drawer { display: flex !important; flex-direction: column; position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: auto !important; width: min(200px, 55vw) !important; min-width: 0 !important; max-height: none !important; margin: 0 !important; padding: calc(14px + env(safe-area-inset-top)) 10px calc(18px + env(safe-area-inset-bottom)) !important; border-radius: 18px 0 0 18px !important; z-index: 65 !important; background: var(--glass-bg-strong); backdrop-filter: blur(24px) saturate(185%); -webkit-backdrop-filter: blur(24px) saturate(185%); border-left: 1px solid var(--glass-border); box-shadow: -12px 0 36px rgba(0,0,0,.22); overflow-y: auto; overscroll-behavior: contain; gap: 2px; transform: translateX(104%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .26s cubic-bezier(.22,1,.36,1), opacity .22s ease, visibility .26s ease; }
- .top-more-menu.nav-drawer.open { transform: translateX(0) !important; opacity: 1; visibility: visible; pointer-events: auto; }
- .top-more-menu.nav-drawer.side-left { left: 0 !important; right: auto !important; border-radius: 0 18px 18px 0 !important; border-left: 0; border-right: 1px solid var(--glass-border); box-shadow: 12px 0 36px rgba(0,0,0,.22); transform: translateX(-104%); }
- .drawer-head { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 2px 4px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
- .drawer-title { font-size: 14.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
- .drawer-head-acts { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
- .top-more-menu.nav-drawer .drawer-side-btn { width: auto !important; padding: 4px 9px !important; height: 26px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--muted); font-size: 11px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
- .top-more-menu.nav-drawer .drawer-side-btn:hover { background: var(--btn-bg); color: var(--text); }
- .top-more-menu.nav-drawer .drawer-close { width: 26px !important; height: 26px !important; flex: 0 0 26px; border-radius: 999px; border: 0; background: var(--surface-soft); color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 !important; }
- .top-more-menu.nav-drawer .drawer-close:hover { background: var(--btn-bg); color: var(--text); }
- .drawer-sec { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--muted); padding: 8px 8px 3px; }
- .top-more-menu.nav-drawer > button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 10px; border-radius: 10px; border: 0; background: transparent; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; transition: background .14s ease, border-color .14s ease; }
- .top-more-menu.nav-drawer > button:hover { background: var(--surface-soft); }
- .top-more-menu.nav-drawer > button svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--accent); }
+ /* 管理面板：桌面锚定顶栏按钮，手机使用侧边抽屉。 */
+ #topMoreBtn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+ .nav-drawer-mask { display: none; }
+ .management-panel {
+  position: fixed; z-index: 65; inset: var(--management-top, 60px) auto auto var(--management-left, 12px);
+  display: none; flex-direction: column; width: min(450px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--management-top, 60px) - 12px);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 16px; box-shadow: 0 16px 44px rgba(15, 23, 42, .18); overflow: hidden;
+ }
+ .management-panel.open { display: flex; }
+ .drawer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex: none; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--border);
+ }
+ .drawer-title { margin: 0; font-size: 15px; font-weight: 650; }
+ .drawer-head-acts { display: flex; align-items: center; gap: 8px; }
+ .drawer-head-acts .drawer-close { width: 30px; height: 30px; padding: 0; font-size: 18px; }
+ .drawer-head-acts .drawer-side-btn { display: none; }
+ .management-groups {
+  display: grid; grid-template-columns: repeat(var(--management-columns, 2), minmax(0, 1fr));
+  gap: 10px; padding: 12px; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+ }
+ .management-panel.is-personal { width: min(260px, calc(100vw - 24px)); --management-columns: 1; }
+ .management-group { min-width: 0; padding: 7px; background: var(--surface-soft); border-radius: 10px; }
+ .management-group[hidden] { display: none; }
+ .drawer-sec { margin: 0; padding: 4px 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+ .management-items { display: grid; gap: 3px; }
+ .management-items > button {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; margin: 0;
+  padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  font-size: 13px; font-weight: 500; line-height: 1.25; text-align: left;
+ }
+ .management-items > button:hover { background: var(--btn-bg); }
+ .management-items > button > svg { width: 16px; height: 16px; flex: 0 0 16px; color: var(--accent); }
+ .management-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+ .management-shortcut { margin-left: auto; color: var(--muted); font: inherit; font-size: 11px; white-space: nowrap; }
+ @media (max-width: 768px) {
+  .management-panel, .management-panel.is-personal {
+   inset: 0 0 0 auto; width: min(320px, 88vw); max-height: none;
+   border-radius: 16px 0 0 16px; --management-columns: 1;
+  }
+  .management-panel.side-left { inset: 0 auto 0 0; border-radius: 0 16px 16px 0; }
+  .drawer-head { padding-top: max(12px, env(safe-area-inset-top)); }
+  .drawer-head-acts .drawer-side-btn { display: inline-flex; padding: 0 10px; min-height: 30px; font-size: 12px; }
+  .management-groups { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .management-items > button { min-height: 44px; }
+  .management-shortcut { display: none; }
+  .nav-drawer-mask.open { display: block; position: fixed; inset: 0; z-index: 62; background: rgba(15, 23, 42, .34); touch-action: none; }
+ }
  @media (min-width: 900px) {
   .quick-bar-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: stretch; margin-bottom: 14px; }
   .quick-bar-grid > .card { margin-bottom: 0 !important; display: flex; flex-direction: column; justify-content: center; }
@@ -1104,7 +1133,7 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
  <div class="top-actions">
  <button class="icon-btn" id="themeBtn" type="button" title="主题：跟随系统（点击切换）" aria-label="切换主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg></button>
  <span class="top-more-wrap">
-  <button class="icon-btn" id="topMoreBtn" type="button" aria-controls="topMoreMenu" aria-expanded="false">管理</button>
+  <button class="icon-btn" id="topMoreBtn" type="button" aria-controls="topMoreMenu" aria-haspopup="dialog" aria-expanded="false">管理</button>
  </span>
  <div class="loginbar" id="loginbar"></div>
  </div>
@@ -1323,29 +1352,54 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
 <div class="modal" id="appearanceModal"><div class="card appear-modal-card"><span class="close" id="appearanceClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">外观与壁纸设置</div><div class="meta" style="margin-bottom:8px">支持桌面端与手机端分开设置壁纸，自定义左上角站点头像、标题与网页图标，保存后全站生效。</div><div class="appear-tip-banner">提示：壁纸与头像/图标需使用<strong>公开图片直链</strong>（如 <code>/f/...</code> 或外部直链），请勿填写 <code>/s/...</code> 分享页链接（或直接点右侧「上传」自动生成公开直链）。</div><input type="file" id="appearUploadInput" accept="image/*" style="display:none"><div class="appear-field"><label>站点名称 <span>显示在左上角与浏览器标题</span></label><input type="text" id="apTitle" placeholder="RelayBox" maxlength="40" style="width:100%"></div><div class="appear-field"><label>桌面端背景图片 <span>横屏推荐 16:9</span></label><div class="appear-input-row"><input type="text" id="apBgDesktop" placeholder="贴入图片链接，或点击右侧上传"><button type="button" class="ghost appear-up-btn" data-ap-upload="apBgDesktop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnBgDesktop"></div><div class="appear-prev desk" id="prevBgDesktop"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apBgDesktop" title="清除">×</button></div></div><div class="appear-field"><label>手机端背景图片 <span>竖屏推荐 9:16，留空则沿用桌面壁纸</span></label><div class="appear-input-row"><input type="text" id="apBgMobile" placeholder="贴入图片链接，或点击右侧上传"><button type="button" class="ghost appear-up-btn" data-ap-upload="apBgMobile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnBgMobile"></div><div class="appear-prev mob" id="prevBgMobile"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apBgMobile" title="清除">×</button></div></div><div class="appear-field"><label>左上角站点头像 / Logo <span>留空使用默认蓝色图标</span></label><div class="appear-input-row"><input type="text" id="apLogo" placeholder="https://... 或上传图片"><button type="button" class="ghost appear-up-btn" data-ap-upload="apLogo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnLogo"></div><div class="appear-prev ico" id="prevLogo"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apLogo" title="清除">×</button></div></div><div class="appear-field"><label>站点头像点击跳转链接 <span>留空则不跳转，默认指向本项目仓库</span></label><input type="text" id="apLogoLink" placeholder="https://github.com/HueGild/relaybox" maxlength="500" style="width:100%" autocomplete="off" spellcheck="false"></div><div class="appear-field"><label>网站图标 (Favicon) <span>浏览器标签页小图标</span></label><div class="appear-input-row"><input type="text" id="apFavicon" placeholder="https://... 或上传图片"><button type="button" class="ghost appear-up-btn" data-ap-upload="apFavicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>上传</button></div><div class="appear-warn" id="warnFavicon"></div><div class="appear-prev ico" id="prevFavicon"><img alt=""><button type="button" class="appear-prev-clear" data-ap-clear="apFavicon" title="清除">×</button></div></div><div class="form-grid2"><div class="appear-field"><label>壁纸遮罩暗度 <span id="apOverlayVal">45%</span></label><input type="range" class="appear-range" id="apOverlay" min="0" max="85" value="45"></div><div class="appear-field"><label>卡片毛玻璃模糊 <span id="apBlurVal">14px</span></label><input type="range" class="appear-range" id="apBlur" min="0" max="24" value="14"></div></div><div class="appear-field" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text)"><input type="checkbox" id="apHeroArtEnabled" style="width:auto"> 开启首页顶部居中艺术字标题</label><div class="form-field" style="margin-top:6px"><label>艺术字文案（多句用 | 隔开可循环打字，如 RelayBox | Cloud File Hub）</label><input type="text" id="apHeroArtText" placeholder="RelayBox | Cloud File Hub" maxlength="120" style="width:100%"></div><div class="form-grid2" style="margin-top:6px"><div class="form-field"><label>字体风格</label><select id="apHeroArtStyle"><option value="script">手写花体（英文推荐）</option><option value="gradient">流光渐变艺术字</option><option value="serif">优雅衬线体</option></select></div><div class="form-field" style="display:flex;align-items:flex-end;padding-bottom:6px"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--text)"><input type="checkbox" id="apHeroArtTyping" checked style="width:auto"> 打字机循环动效</label></div></div></div><div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="ghost" id="apResetBtn">恢复默认</button><div style="display:flex;gap:8px"><button type="button" class="ghost" id="apCancelBtn">取消</button><button type="button" id="apSaveBtn">保存外观</button></div></div></div></div>
 <div class="modal" id="transferModeModal"><div class="card" style="max-width:440px;width:100%"><span class="close" id="transferModeClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">R2 传输模式</div><div class="meta" style="margin-bottom:8px">根据网络环境与文件大小随时切换，保存后全站即时生效（无需重新部署）。</div><div class="mode-opts" id="transferModeOpts"><button type="button" class="mode-opt" data-mode="proxy"><div class="mode-opt-head"><strong>Worker 绑定中转（图床模式）</strong><span class="mode-opt-tag">校园网推荐</span></div><p>上传下载全程走当前自定义域名，绕开 r2.cloudflarestorage.com 阻断，支持公开文件边缘缓存与视频进度条拖动；零 S3 密钥、零 CORS；超过 20MB 自动分片。</p></button><button type="button" class="mode-opt" data-mode="presign" id="modeOptPresign"><div class="mode-opt-head"><strong>R2 预签名直传（大文件模式）</strong><span class="mode-opt-tag" id="modePresignTag">GB 级大文件</span></div><p>≤100MB 直连 R2 上传，下载 302 走 R2 边缘直出，最省 Worker 额度且大文件下载最稳；需要配置 R2 S3 密钥与桶 CORS。</p></button></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="transferModeCancel">取消</button><button type="button" id="transferModeSave">保存并生效</button></div></div></div>
 <div class="modal" id="copyFmtModal"><div class="card" style="max-width:400px;width:100%"><span class="close" id="copyFmtClose">×</span><div style="font-size:16px;font-weight:600;margin-bottom:4px">默认复制链接格式</div><div class="meta" style="margin-bottom:8px">点击文件上的“复制链接”图标时，自动按所选格式复制（仅保存在本机浏览器）。</div><div class="fmt-opts" id="copyFmtOpts"><button type="button" class="fmt-opt" data-fmt="raw"><strong>原始直链</strong><span>https://.../f/id</span></button><button type="button" class="fmt-opt" data-fmt="md"><strong>Markdown</strong><span>![name](url)</span></button><button type="button" class="fmt-opt" data-fmt="html"><strong>HTML</strong><span>&lt;img src="url"&gt;</span></button><button type="button" class="fmt-opt" data-fmt="bb"><strong>BBCode</strong><span>[img]url[/img]</span></button></div><label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px">自定义链接前缀（留空 = 使用当前站点域名）</label><input type="text" id="copyPrefixInput" placeholder="例如 https://relaybox.19660716.xyz" style="width:100%"><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="copyFmtCancel">取消</button><button type="button" id="copyFmtSave">保存设置</button></div></div></div>
-  <div class="nav-drawer-mask" id="navDrawerMask"></div>
-  <div class="top-more-menu nav-drawer" id="topMoreMenu" role="dialog" aria-label="管理">
-   <div class="drawer-head"><span class="drawer-title">管理</span><div class="drawer-head-acts"><button type="button" class="drawer-side-btn" id="drawerSideBtn" title="切换左侧/右侧滑出">靠右</button><button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="关闭">×</button></div></div>
-   <div class="drawer-sec" id="drawerSecAdmin" style="display:none">常用管理</div>
-   <button type="button" id="mobUsersBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> 子账号与测试号</button>
-   <button type="button" id="mobGithubBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg> GitHub 软件拉取</button>
-   <button type="button" id="mobAuditBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> 安全审计日志</button>
-   <button type="button" id="mobStatsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> 统计看板</button>
-   <button type="button" id="mobSharesMgrBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>分享管理中心</button>
-   <button type="button" id="mobDropsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg> 文件收集箱</button>
-   <button type="button" id="mobTrashBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> 回收站 <span class="mob-trash-badge" id="mobTrashBadge"></span></button>
-   <div class="drawer-sec">外观与偏好</div>
-   <button type="button" id="mobCommandBtn">快捷命令（Ctrl+K）</button>
-   <button type="button" id="mobCopyFmtBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> 默认复制格式</button>
-   <button type="button" id="mobAppearanceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> 外观与壁纸</button>
-   <button type="button" id="mobAnnounceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> 设置站点公告</button>
-   <div class="drawer-sec" id="drawerSecSystem" style="display:none">存储与集成</div>
-   <button id="remoteFetchBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 从 URL 导入</button>
-   <button type="button" id="mobPoolsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg> 存储池管理</button>
-   <button type="button" id="mobTransferModeBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> R2 传输模式</button>
-   <button type="button" id="mobNotifyBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Telegram 推送</button>
-   <button type="button" id="mobTokensBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> API 密钥与 WebDAV</button>
+<div class="nav-drawer-mask" id="navDrawerMask" aria-hidden="true"></div>
+<div class="management-panel" id="topMoreMenu" role="dialog" aria-labelledby="managementTitle">
+ <div class="drawer-head">
+  <h2 class="drawer-title" id="managementTitle">管理</h2>
+  <div class="drawer-head-acts">
+   <button type="button" class="ghost drawer-side-btn" id="drawerSideBtn">靠右</button>
+   <button type="button" class="icon-btn drawer-close" id="drawerCloseBtn" aria-label="关闭管理">×</button>
   </div>
+ </div>
+ <div class="management-groups">
+  <section class="management-group" aria-labelledby="managementFiles" hidden data-admin-group>
+   <h3 class="drawer-sec" id="managementFiles">文件与分享</h3>
+   <div class="management-items">
+    <button type="button" id="mobSharesMgrBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>分享管理中心</button>
+    <button type="button" id="mobDropsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg> 文件收集箱</button>
+    <button type="button" id="mobTrashBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> 回收站 <span class="mob-trash-badge" id="mobTrashBadge"></span></button>
+   </div>
+  </section>
+  <section class="management-group" aria-labelledby="managementSystem" hidden data-admin-group>
+   <h3 class="drawer-sec" id="managementSystem">账户与运维</h3>
+   <div class="management-items">
+    <button type="button" id="mobUsersBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> 子账号与测试号</button>
+    <button type="button" id="mobStatsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> 统计看板</button>
+    <button type="button" id="mobAuditBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> 安全审计日志</button>
+   </div>
+  </section>
+  <section class="management-group" aria-labelledby="managementIntegrations" hidden data-admin-group>
+   <h3 class="drawer-sec" id="managementIntegrations">存储与集成</h3>
+   <div class="management-items">
+    <button type="button" id="mobPoolsBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg> 存储池管理</button>
+    <button type="button" id="mobTransferModeBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg> R2 传输模式</button>
+    <button type="button" id="mobTokensBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> API 密钥与 WebDAV</button>
+    <button id="remoteFetchBtn" type="button" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> 从 URL 导入</button>
+    <button type="button" id="mobGithubBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg> GitHub 软件拉取</button>
+    <button type="button" id="mobNotifyBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Telegram 推送</button>
+   </div>
+  </section>
+  <section class="management-group" aria-labelledby="managementPreferences">
+   <h3 class="drawer-sec" id="managementPreferences">站点偏好</h3>
+   <div class="management-items">
+    <button type="button" id="mobAppearanceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> 外观与壁纸</button>
+    <button type="button" id="mobAnnounceBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> 设置站点公告</button>
+    <button type="button" id="mobCopyFmtBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> 默认复制格式</button>
+    <button type="button" id="mobCommandBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5 7 10 12 5 17"/><path d="M13 17h6"/></svg> 快捷命令 <kbd class="management-shortcut">Ctrl+K</kbd></button>
+   </div>
+  </section>
+ </div>
+</div>
 <div class="theme-toast" id="themeToast" role="status" aria-live="polite"></div>
 <div class="ctx-menu" id="ctxMenu" role="menu"></div>
 <div class="modal" id="qrModal"><div class="card" style="max-width:320px;width:100%;text-align:center"><span class="close" id="qrClose">×</span><div id="qrBox"></div><div class="meta" id="qrUrl" style="word-break:break-all;font-size:12px;margin-top:10px"></div><button id="qrCopy" style="margin-top:12px">复制链接</button></div></div>
@@ -2972,8 +3026,6 @@ function applyDirData(d) {
  if ($('mobGithubBtn')) $('mobGithubBtn').style.display = isAdmin ? 'flex' : 'none';
  if ($('mobAuditBtn')) $('mobAuditBtn').style.display = isAdmin ? 'flex' : 'none';
  if ($('mobStatsBtn')) $('mobStatsBtn').style.display = isAdmin ? 'flex' : 'none';
- if ($('drawerSecAdmin')) $('drawerSecAdmin').style.display = isAdmin ? '' : 'none';
- if ($('drawerSecSystem')) $('drawerSecSystem').style.display = isAdmin ? '' : 'none';
  if ($('mobSharesMgrBtn')) $('mobSharesMgrBtn').style.display = isAdmin ? 'flex' : 'none';
  if ($('mobDropsBtn')) $('mobDropsBtn').style.display = isAdmin ? 'flex' : 'none';
  if (requestedFolderId && !currentFolderId) {
@@ -5360,7 +5412,8 @@ if ($('copyFmtSave')) $('copyFmtSave').onclick = () => {
  showToast('默认复制格式已保存', 'ok');
 };
 
-// ===== r7: 手机端顶栏 ⋮ 磨砂收纳菜单 + 滚动阴影 =====
+// ===== 管理面板 =====
+const managementMobile = window.matchMedia('(max-width: 768px)');
 let drawerSide = 'right';
 try { drawerSide = localStorage.getItem('fs-drawer-side') === 'left' ? 'left' : 'right'; } catch {}
 function applyDrawerSide() {
@@ -5401,47 +5454,85 @@ function unlockDrawerScroll() {
 function hasOpenSubModal() {
  return !!document.querySelector('.modal.open');
 }
+function positionManagementPanel() {
+ const panel = $('topMoreMenu');
+ if (managementMobile.matches || !panel.classList.contains('open')) return;
+ const anchor = $('topMoreBtn').getBoundingClientRect();
+ const width = panel.offsetWidth;
+ const left = Math.max(12, Math.min(anchor.right - width, document.documentElement.clientWidth - width - 12));
+ panel.style.setProperty('--management-left', left + 'px');
+ panel.style.setProperty('--management-top', (anchor.bottom + 8) + 'px');
+}
+function syncManagementViewport() {
+ const panel = $('topMoreMenu');
+ if (!panel.classList.contains('open')) return;
+ const mobile = managementMobile.matches;
+ $('navDrawerMask').classList.toggle('open', mobile);
+ if (mobile) {
+  panel.setAttribute('aria-modal', 'true');
+  lockDrawerScroll();
+ } else {
+  panel.removeAttribute('aria-modal');
+  unlockDrawerScroll();
+  positionManagementPanel();
+ }
+}
 function openNavDrawer() {
+ const panel = $('topMoreMenu');
  applyDrawerSide();
- const m = $('topMoreMenu'), mask = $('navDrawerMask');
- if (m) m.classList.add('open');
+ panel.classList.toggle('is-personal', !isAdmin);
+ panel.querySelectorAll('[data-admin-group]').forEach(group => { group.hidden = !isAdmin; });
+ panel.classList.add('open');
  $('topMoreBtn').setAttribute('aria-expanded', 'true');
- if (mask) mask.classList.add('open');
- lockDrawerScroll();
+ syncManagementViewport();
+ $('drawerCloseBtn').focus({ preventScroll: true });
 }
-function closeNavDrawer() {
- const m = $('topMoreMenu'), mask = $('navDrawerMask');
- if (m) m.classList.remove('open');
+function closeNavDrawer(restoreFocus = false) {
+ const panel = $('topMoreMenu');
+ panel.classList.remove('open');
+ panel.removeAttribute('aria-modal');
  $('topMoreBtn').setAttribute('aria-expanded', 'false');
- if (mask) mask.classList.remove('open');
+ $('navDrawerMask').classList.remove('open');
  unlockDrawerScroll();
+ if (restoreFocus) $('topMoreBtn').focus({ preventScroll: true });
 }
-if ($('topMoreBtn')) {
- $('topMoreBtn').onclick = (e) => {
-  e.stopPropagation();
-  const m = $('topMoreMenu');
-  if (m && m.classList.contains('open')) closeNavDrawer();
-  else openNavDrawer();
- };
-}
-if ($('drawerCloseBtn')) $('drawerCloseBtn').onclick = closeNavDrawer;
-if ($('navDrawerMask')) {
- $('navDrawerMask').onclick = () => { if (!hasOpenSubModal()) closeNavDrawer(); };
- $('navDrawerMask').addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
-}
+$('topMoreBtn').onclick = () => {
+ if ($('topMoreMenu').classList.contains('open')) closeNavDrawer(true);
+ else openNavDrawer();
+};
+$('drawerCloseBtn').onclick = () => closeNavDrawer(true);
+$('navDrawerMask').onclick = () => { if (!hasOpenSubModal()) closeNavDrawer(true); };
+$('navDrawerMask').addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+$('topMoreMenu').addEventListener('click', (e) => {
+ if (e.target.closest('.management-items > button')) closeNavDrawer(true);
+}, true);
 document.addEventListener('click', (e) => {
- const m = $('topMoreMenu');
- if (!m || !m.classList.contains('open')) return;
- if (hasOpenSubModal()) return;
- if (e.target.closest('#topMoreMenu') || e.target.closest('#topMoreBtn') || e.target.closest('.modal')) return;
- closeNavDrawer();
+ if (!$('topMoreMenu').classList.contains('open') || hasOpenSubModal()) return;
+ if (!e.target.closest('#topMoreMenu, #topMoreBtn, .modal')) closeNavDrawer();
+});
+document.addEventListener('focusin', (e) => {
+ if (!managementMobile.matches && $('topMoreMenu').classList.contains('open')
+  && !e.target.closest('#topMoreMenu, #topMoreBtn')) closeNavDrawer();
 });
 window.addEventListener('keydown', (e) => {
- if (e.key === 'Escape' && $('topMoreMenu') && $('topMoreMenu').classList.contains('open') && !hasOpenSubModal()) {
-  closeNavDrawer();
+ const panel = $('topMoreMenu');
+ if (!panel.classList.contains('open') || hasOpenSubModal()) return;
+ if (e.key === 'Escape') {
+  e.preventDefault();
+  closeNavDrawer(true);
+ } else if (e.key === 'Tab' && managementMobile.matches) {
+  const buttons = Array.from(panel.querySelectorAll('button')).filter(button => button.getClientRects().length);
+  const edge = e.shiftKey ? buttons.at(0) : buttons.at(-1);
+  if (document.activeElement === edge) {
+   e.preventDefault();
+   (e.shiftKey ? buttons.at(-1) : buttons.at(0)).focus();
+  }
  }
 });
-if ($('mobCommandBtn')) $('mobCommandBtn').onclick = () => { closeNavDrawer(); openCmdPalette(); };
+managementMobile.addEventListener('change', syncManagementViewport);
+window.addEventListener('resize', positionManagementPanel);
+window.addEventListener('scroll', positionManagementPanel, { passive: true });
+$('mobCommandBtn').onclick = openCmdPalette;
 if ($('mobCopyFmtBtn')) $('mobCopyFmtBtn').onclick = () => { openCopyFmtModal(); };
 if ($('mobAnnounceBtn')) $('mobAnnounceBtn').onclick = () => { editAnnouncement(); };
 if ($('mobTokensBtn')) $('mobTokensBtn').onclick = () => { openTokensModal(); };
@@ -8455,7 +8546,7 @@ async function openStatsModal() {
  }
 }
 function closeStatsModal() { $('statsModal').classList.remove('open'); }
-if ($('mobStatsBtn')) $('mobStatsBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openStatsModal(); };
+if ($('mobStatsBtn')) $('mobStatsBtn').onclick = () => openStatsModal();
 if ($('statsClose')) $('statsClose').onclick = closeStatsModal;
 if ($('statsDoneBtn')) $('statsDoneBtn').onclick = closeStatsModal;
 if ($('statsRefreshBtn')) $('statsRefreshBtn').onclick = () => loadStatsData(false);
@@ -8828,7 +8919,7 @@ async function openAuditModal() {
  }
 }
 function closeAuditModal() { $('auditModal').classList.remove('open'); }
-if ($('mobAuditBtn')) $('mobAuditBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openAuditModal(); };
+if ($('mobAuditBtn')) $('mobAuditBtn').onclick = () => openAuditModal();
 if ($('auditClose')) $('auditClose').onclick = closeAuditModal;
 if ($('auditDoneBtn')) $('auditDoneBtn').onclick = closeAuditModal;
 if ($('auditRefreshBtn')) $('auditRefreshBtn').onclick = () => loadAuditLogs(false);
@@ -9121,7 +9212,7 @@ if ($('ghTokenClearBtn')) $('ghTokenClearBtn').onclick = async () => {
 if ($('ghTabs')) {
  $('ghTabs').querySelectorAll('button[data-ghtab]').forEach(b => { b.onclick = () => switchGhTab(b.dataset.ghtab); });
 }
-if ($('mobGithubBtn')) $('mobGithubBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openGithubModal('manual'); };
+if ($('mobGithubBtn')) $('mobGithubBtn').onclick = () => openGithubModal('manual');
 if ($('ghClose')) $('ghClose').onclick = closeGithubModal;
 if ($('ghDoneBtn')) $('ghDoneBtn').onclick = closeGithubModal;
 if ($('githubModal')) $('githubModal').onclick = (e) => { if (e.target.id === 'githubModal') closeGithubModal(); };
@@ -9346,7 +9437,7 @@ window.deleteUserCard = async (id, uname) => {
  if (r.ok && d.ok) { setMsg(`已删除账号 ${uname}`, 'ok'); loadUsersList(); }
  else setMsg(d.error || '删除失败', 'err');
 };
-if ($('mobUsersBtn')) $('mobUsersBtn').onclick = () => { if (typeof closeNavDrawer === 'function') closeNavDrawer(); openUsersModal(); };
+if ($('mobUsersBtn')) $('mobUsersBtn').onclick = () => openUsersModal();
 if ($('usersClose')) $('usersClose').onclick = () => closeUsersModal();
 if ($('usersDoneBtn')) $('usersDoneBtn').onclick = () => closeUsersModal();
 if ($('usersModal')) $('usersModal').onclick = (e) => { if (e.target.id === 'usersModal') closeUsersModal(); };
