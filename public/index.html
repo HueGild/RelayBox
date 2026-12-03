@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- RelayBox v3.9.2 UI r39 (2026-12-03 · 桌面管理面板与菜单分组) -->
+<!-- RelayBox v3.9.2 UI r40 (2026-12-03 · 移动端搜索筛选与紧凑管理面板) -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -95,10 +95,11 @@
  .sticky-tools { position: sticky; top: calc(max(8px, env(safe-area-inset-top)) + 58px); z-index: 25; margin: 0 -8px 6px; padding: 10px 10px 8px; border-radius: 16px; background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: 0 0 0 1px var(--glass-stroke), var(--glass-shadow); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
  .toolbar-row { display: flex; gap: 8px; align-items: center; }
  .search-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
- .search-wrap .search { width: 100%; margin: 0; height: 38px; padding: 8px 34px 8px 14px; border-radius: 999px; background: var(--glass-input-bg); border-color: var(--glass-stroke); }
+ .search-wrap .search { width: 100%; min-width: 0; margin: 0; height: 38px; padding: 8px 12px; border-radius: 999px; background: var(--glass-input-bg); border-color: var(--glass-stroke); }
  .search-clear { position: absolute; right: 7px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); display: none; align-items: center; justify-content: center; font-size: 16px; line-height: 1; }
  .search-clear:hover { background: var(--btn-bg); color: var(--text); }
  .search-clear.show { display: inline-flex; }
+ .search-wrap:has(.search-clear.show) .search { padding-right: 34px; }
  .toolbar-row .icon-btn { flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px; }
  .toolbar-row .icon-btn.active { background: var(--accent); color: #fff; }
  .filter-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
@@ -313,11 +314,32 @@
  .pickup-input { flex: 1; min-width: 0; height: 36px; padding: 6px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; }
  .pickup-input::placeholder { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; letter-spacing: 0; text-transform: none; font-weight: 400; }
  .pickup-btn { height: 36px; padding: 0 16px; font-size: 13px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
- #searchOptions { position: relative; flex-shrink: 0; font-size: 13px; }
- #searchOptions summary { cursor: pointer; white-space: nowrap; }
- .search-options-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; width: min(220px, 75vw); display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
- .search-options-panel label { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: center; }
- .search-options-panel select { width: 100%; }
+ #searchOptionsBtn[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
+ #searchOptions {
+  position: absolute; top: 52px; right: 10px; z-index: 6; width: min(340px, calc(100% - 20px));
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); box-shadow: var(--card-hover-shadow);
+ }
+ #searchOptions[hidden] { display: none; }
+ #searchOptions label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: 12px; }
+ #searchOptions select {
+  width: 100%; min-width: 0; height: 36px; padding: 0 7px; font: inherit; font-size: 13px;
+  border: 1px solid var(--input-border); border-radius: 8px; background: var(--input-bg); color: var(--text);
+ }
+ @media (max-width: 768px) {
+  #searchOptions { position: static; width: 100%; margin-top: 8px; padding: 8px; gap: 8px; box-shadow: none; }
+  #searchOptions select { height: 40px; }
+ }
+
+ @media (max-width: 375px) {
+  .toolbar-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 38px); gap: 6px 8px; }
+  .toolbar-row .search-wrap { grid-column: 1 / -2; }
+  #searchOptionsBtn { grid-area: 1 / -2; }
+  #newFolderBtn { grid-area: 2 / -4; }
+  #viewToggleBtn { grid-area: 2 / -3; }
+  #selectAllBtn { grid-area: 2 / -2; }
+ }
 
  /* r5: 分享设置弹窗快捷次数 + 结果区 */
  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
@@ -916,7 +938,7 @@
  .nav-drawer-mask { display: none; }
  .management-panel {
   position: fixed; z-index: 65; inset: var(--management-top, 60px) auto auto var(--management-left, 12px);
-  display: none; flex-direction: column; width: min(450px, calc(100vw - 24px));
+  display: none; flex-direction: column; width: min(392px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--management-top, 60px) - 12px);
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 16px; box-shadow: 0 16px 44px rgba(15, 23, 42, .18); overflow: hidden;
@@ -932,11 +954,11 @@
  .drawer-head-acts .drawer-side-btn { display: none; }
  .management-groups {
   display: grid; grid-template-columns: repeat(var(--management-columns, 2), minmax(0, 1fr));
-  gap: 10px; padding: 12px; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  gap: 8px; padding: 9px; min-height: 0; overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
  }
- .management-panel.is-personal { width: min(260px, calc(100vw - 24px)); --management-columns: 1; }
- .management-group { min-width: 0; padding: 7px; background: var(--surface-soft); border-radius: 10px; }
+ .management-panel.is-personal { width: min(230px, calc(100vw - 24px)); --management-columns: 1; }
+ .management-group { min-width: 0; padding: 5px; background: var(--surface-soft); border-radius: 10px; }
  .management-group[hidden] { display: none; }
  .drawer-sec { margin: 0; padding: 4px 8px 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
  .management-items { display: grid; gap: 3px; }
@@ -951,13 +973,15 @@
  .management-shortcut { margin-left: auto; color: var(--muted); font: inherit; font-size: 11px; white-space: nowrap; }
  @media (max-width: 768px) {
   .management-panel, .management-panel.is-personal {
-   inset: 0 0 0 auto; width: min(320px, 88vw); max-height: none;
+   inset: 0 0 0 auto; width: min(236px, 76vw); max-height: none;
    border-radius: 16px 0 0 16px; --management-columns: 1;
   }
   .management-panel.side-left { inset: 0 auto 0 0; border-radius: 0 16px 16px 0; }
-  .drawer-head { padding-top: max(12px, env(safe-area-inset-top)); }
+  .drawer-head { padding: max(8px, env(safe-area-inset-top)) 10px 8px 12px; gap: 8px; }
   .drawer-head-acts .drawer-side-btn { display: inline-flex; padding: 0 10px; min-height: 30px; font-size: 12px; }
-  .management-groups { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .management-groups { gap: 6px; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); }
+  .management-group { padding: 4px; }
+  .management-items { gap: 0; }
   .management-items > button { min-height: 44px; }
   .management-shortcut { display: none; }
   .nav-drawer-mask.open { display: block; position: fixed; inset: 0; z-index: 62; background: rgba(15, 23, 42, .34); touch-action: none; }
@@ -1255,18 +1279,18 @@ body.has-wallpaper .hero-art-text { text-shadow: 0 2px 14px rgba(0,0,0,.38); }
  <div class="sticky-tools">
  <div class="toolbar-row">
  <div class="search-wrap"><input type="text" class="search" id="search" placeholder="搜索文件名"><button type="button" class="search-clear" id="searchClear" title="清空搜索" aria-label="清空搜索">×</button></div>
- <details id="searchOptions">
-  <summary>搜索筛选</summary>
-   <div class="search-options-panel">
-  <label>范围 <select id="searchScope"><option value="">全部可访问位置</option><option value="folder">当前目录</option></select></label>
-  <label>类型 <select id="searchKind"><option value="">全部类型</option><option value="image">图片</option><option value="video">视频</option><option value="audio">音频</option><option value="file">普通文件</option></select></label>
-  <label>大小 <select id="searchSize"><option value="">不限</option><option value="1048576">至少 1 MiB</option><option value="104857600">至少 100 MiB</option><option value="1073741824">至少 1 GiB</option></select></label>
-  <label>存储池 <select id="searchPool"><option value="">全部存储池</option></select></label>
-  </div>
- </details>
+ <button class="icon-btn" type="button" id="searchOptionsBtn" title="搜索筛选" aria-label="搜索筛选" aria-controls="searchOptions" aria-expanded="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+ </button>
  <button class="icon-btn" id="newFolderBtn" style="display:none" title="新建文件夹" aria-label="新建文件夹"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
  <button class="icon-btn" id="viewToggleBtn" title="切换视图" aria-label="切换视图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></button>
  <button class="icon-btn" id="selectAllBtn" style="display:none" title="全选本页" aria-label="全选本页"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></button>
+ </div>
+ <div id="searchOptions" role="group" aria-label="搜索筛选条件" hidden>
+  <label>范围<select id="searchScope" data-native-select><option value="">全部位置</option><option value="folder">当前目录</option></select></label>
+  <label>类型<select id="searchKind" data-native-select><option value="">全部类型</option><option value="image">图片</option><option value="video">视频</option><option value="audio">音频</option><option value="file">普通文件</option></select></label>
+  <label>大小<select id="searchSize" data-native-select><option value="">不限</option><option value="1048576">至少 1 MiB</option><option value="104857600">至少 100 MiB</option><option value="1073741824">至少 1 GiB</option></select></label>
+  <label>存储池<select id="searchPool" data-native-select><option value="">全部存储池</option></select></label>
  </div>
  <div id="filters">
  <div class="filter-row">
@@ -5016,16 +5040,43 @@ function scheduleSearch() {
  }, 300);
 }
 $('search').oninput = scheduleSearch;
-for (const id of ['searchScope', 'searchKind', 'searchSize', 'searchPool']) {
- $(id).onchange = () => { if ($('search').value.trim()) scheduleSearch(); };
+const searchFilterIds = ['searchScope', 'searchKind', 'searchSize', 'searchPool'];
+function updateSearchOptionsIndicator() {
+ const count = searchFilterIds.filter(id => $(id).value).length;
+ const button = $('searchOptionsBtn');
+ const label = count ? '搜索筛选，已选 ' + count + ' 项' : '搜索筛选';
+ button.classList.toggle('active', count > 0);
+ button.setAttribute('aria-label', label);
+ button.title = label;
 }
-$('searchOptions').addEventListener('toggle', () => {
- if (!$('searchOptions').open) return;
+for (const id of searchFilterIds) {
+ $(id).onchange = () => {
+  updateSearchOptionsIndicator();
+  if ($('search').value.trim()) scheduleSearch();
+ };
+}
+function setSearchOptionsOpen(open) {
+ $('searchOptions').hidden = !open;
+ $('searchOptionsBtn').setAttribute('aria-expanded', String(open));
+ if (!open) return;
  const pool = $('searchPool');
  const selected = pool.value;
  pool.replaceChildren(new Option('全部存储池', ''));
  for (const p of allPools) pool.add(new Option(p.name, p.id));
  pool.value = Array.from(pool.options).some(option => option.value === selected) ? selected : '';
+ updateSearchOptionsIndicator();
+ if (selected !== pool.value && $('search').value.trim()) scheduleSearch();
+}
+$('searchOptionsBtn').onclick = () => setSearchOptionsOpen($('searchOptions').hidden);
+document.addEventListener('click', e => {
+ if (!$('searchOptions').hidden && !e.target.closest('#searchOptions, #searchOptionsBtn, .search-wrap')) {
+  setSearchOptionsOpen(false);
+ }
+});
+$('searchOptions').closest('.sticky-tools').addEventListener('keydown', e => {
+ if (e.key !== 'Escape' || $('searchOptions').hidden) return;
+ setSearchOptionsOpen(false);
+ $('searchOptionsBtn').focus();
 });
 function clearSearch() {
  searchSeq++;
@@ -7832,7 +7883,7 @@ function syncCustomSelect(sel) {
 
 function syncAllCustomSelects(root) {
  const scope = root || document;
- scope.querySelectorAll('select').forEach(sel => {
+ scope.querySelectorAll('select:not([data-native-select])').forEach(sel => {
   if (!sel._rbEnhanced) enhanceSelect(sel);
   syncCustomSelect(sel);
  });
